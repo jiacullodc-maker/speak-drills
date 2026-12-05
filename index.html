@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17130f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Speak Drills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's stopwatch, terse and encouraging
+   IDEA: a car-radio head unit crossed with a training stopwatch
+   PICTURE: one large ring timer holding the live prompt
+   COLOUR and TYPE: charcoal or paper ground, signal orange accent, Archivo
+   LAYOUT: ring and prompt first, giant controls under it, settings and progress below */
+:root{color-scheme:light dark;--bg:light-dark(#faf7f2,#17130f);--card:light-dark(#fff,#221c17);--ink:light-dark(#1b1714,#f4efe8);--mute:light-dark(#6b625a,#a89e93);--line:light-dark(#e6dfd5,#3a3029);--acc:#ff5a36;--acc2:light-dark(#c2410c,#ffb199);--ok:light-dark(#2f7d4f,#7fd1a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 10px;font-weight:800}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;padding:8px 16px;border-radius:999px;min-height:40px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stage{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;display:grid;gap:16px;justify-items:center;text-align:center}
+.ring{position:relative;width:min(300px,72vw);aspect-ratio:1}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring .in{position:absolute;inset:14%;display:grid;place-content:center;gap:2px}
+.drill{font-size:14px;font-weight:600;color:var(--acc2)}
+.secs{font-size:clamp(48px,14vw,76px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.phase{font-size:14px;color:var(--mute)}
+.prompt{font-size:clamp(20px,5vw,26px);line-height:1.25;font-weight:600;max-width:34ch;text-wrap:balance;min-height:2.5em}
+.sub{color:var(--mute);font-size:15px;max-width:44ch;min-height:1.5em}
+.ctrls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%}
+.ctrls button,.big{min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--bg);font-weight:800;font-size:16px}
+.big{background:var(--acc);border-color:var(--acc);color:#fff;font-size:20px;width:100%;min-height:72px}
+.opts{display:grid;gap:10px;width:100%}
+.opts button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:17px;padding:8px 12px}
+.opts button.right{background:var(--ok);color:var(--bg);border-color:var(--ok)}
+.opts button.wrong{text-decoration:line-through;opacity:.6}
+.rate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+.rate button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.bar{height:6px;border-radius:3px;background:var(--line);width:100%;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+.panel{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.row label{font-weight:600;min-width:9em}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.hide{display:none!important}
+.clip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.clip audio{width:100%;grid-column:1/-1;height:40px}.clip small{color:var(--mute)}.clip button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px}
+/* drive mode: everything but the ring, prompt and two huge buttons disappears */
+body.drive .panel,body.drive .sub,body.drive .rate,body.drive .opts{display:none!important}
+body.drive .ctrls{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.drive .ctrls button{min-height:120px;font-size:24px}
+body.drive .ctrls .opt2{display:none}
+body.drive .prompt{font-size:clamp(24px,6.5vw,34px)}
+@media(max-width:600px){.ctrls{grid-template-columns:repeat(2,minmax(0,1fr))}.stats b{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Speak Drills</h1>
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="mPhone" aria-pressed="true">Phone</button>
+      <button id="mDrive" aria-pressed="false">Drive</button>
+    </div>
+  </header>
+
+  <section class="stage" aria-live="polite">
+    <div class="ring">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="90" fill="none" stroke="var(--line)" stroke-width="12"/>
+        <circle id="arc" cx="100" cy="100" r="90" fill="none" stroke="var(--acc)" stroke-width="12" stroke-linecap="round" stroke-dasharray="565.5" stroke-dashoffset="565.5"/>
+      </svg>
+      <div class="in">
+        <div class="drill" id="dName">Ready</div>
+        <div class="secs" id="secs">5:00</div>
+        <div class="phase" id="phase">One set, about five minutes</div>
+      </div>
+    </div>
+    <div class="prompt" id="prompt">Press start. Prompts are read aloud and the set advances by itself, so you never need to look.</div>
+    <div class="sub" id="sub"></div>
+    <div class="opts hide" id="opts"></div>
+    <div class="rate hide" id="rate">
+      <button data-r="0">Again</button><button data-r="1">Good</button><button data-r="2">Easy</button>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="setBar"></i></div>
+    <button class="big" id="start">Start set</button>
+    <div class="ctrls hide" id="ctrls">
+      <button id="bPause">Pause</button>
+      <button id="bNext">Next</button>
+      <button id="bRepeat" class="opt2">Repeat</button>
+      <button id="bStop" class="opt2">Stop</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Progress</h2>
+    <div class="stats">
+      <div><b id="stStreak">0</b><span>day streak</span></div>
+      <div><b id="stToday">0</b><span>minutes today</span></div>
+      <div><b id="stKnown">0</b><span>words learned</span></div>
+      <div><b id="stDue">0</b><span>words due</span></div>
+    </div>
+  </section>
+
+  <section class="panel hide" id="recPanel">
+    <h2>Recordings</h2>
+    <p class="note" style="margin:0 0 10px">Your last 10 answers, kept briefly on this phone and replaced automatically. Each one is already played back to you during the set.</p>
+    <div id="recList"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Set up</h2>
+    <div class="row"><label>Set length</label><div class="chips" id="cLen"></div></div>
+    <div class="row"><label>Answer time</label><div class="chips" id="cPace"></div></div>
+    <div class="row"><label>Voice speed</label><div class="chips" id="cRate"></div></div>
+    <div class="row hide" id="recRow"><label>Record answers</label><div class="chips" id="cRec"></div></div>
+    <div class="row"><label>In the car</label><div class="chips" id="cLoad"></div></div>
+    <div class="row" style="align-items:flex-start"><label>Drills</label><div class="chips" id="cDrills"></div></div>
+    <p class="note">In the car, all drills run by default. Composing long spoken answers is markedly more distracting at the wheel than listening, so switch to light only (listening, shadowing, single words) in heavy traffic or on unfamiliar roads. The word quiz never runs in drive mode. Installed from its own address, the app works offline, records your answers if you allow the microphone, and answers headphone and steering-wheel buttons: play or pause, next, and previous to repeat. Keep the screen on while driving for the most reliable audio. Prompts are generated on your phone from built-in word and topic banks, with no AI and no network.</p>
+  </section>
+</div>
+
+<script>
+{
+/* ---------- content banks ---------- */
+const TOPICS={work:["remote work","job interviews","office meetings","a four-day work week","starting a business","workplace feedback","career changes","the minimum wage"],tech:["smartphones","artificial intelligence","social media","video games","online privacy","electric cars","space travel","the internet"],daily:["breakfast","commuting","sleep","cooking at home","grocery shopping","morning routines","moving to a new city","house chores"],people:["friendship","first impressions","small talk","leadership","apologizing","procrastination","ambition","kindness to strangers"],culture:["music festivals","movies","fashion","tattoos","holidays","sports fandom","reality TV","museums"],nature:["the weather","the ocean","national parks","climate change","gardening","pets","mountains","recycling"],learning:["homework","learning a language","reading books","public libraries","college degrees","memorization","great teachers","curiosity"],society:["voting","cities versus small towns","public transport","tipping","taxes","volunteering","the news","local politics"],ideas:["luck","failure","happiness","time management","taking risks","tradition","honesty","boredom"],history:["ancient Rome","great inventions","the printing press","the moon landing","the Olympics","castles","the industrial revolution","old photographs"],health:["exercise","fast food","mental health","walking","hospitals","drinking water","stress","sugar"],money:["saving money","credit cards","buying a house","budgeting","gift giving","online shopping","advertising","lottery tickets"]};
+const ANGLES=["Explain {t} to a twelve-year-old.","Make the strongest case for {t}.","Argue that {t} is overrated.","Tell a short story that involves {t}.","What would change if {t} disappeared tomorrow?","Describe {t} to someone from the year 1900.","Give three opinions about {t} that might surprise people.","Compare {t} to a sport.","What is the most common misunderstanding about {t}?","Sell {t} to a skeptical friend.","What would an expert on {t} worry about?","How has your view of {t} changed over time?","Describe the best and worst parts of {t}.","Predict what {t} will look like in twenty years.","Teach the first lesson of a class on {t}.","Describe {t} using an analogy from cooking.","Defend the unpopular side of a debate about {t}.","What does {t} reveal about people?","Give advice to a beginner about {t}.","Describe a memory connected to {t}."];
+const CATS=["things found in a kitchen","verbs for moving quickly","words that describe weather","jobs that use tools","adjectives for a person you admire","animals that live in water","things that are round","ways to say good","emotions","words for a large amount","ways to say said","sports","reasons to be late","words for small","countries in Europe","things you can fold","ways to describe a sound","fruits and vegetables","musical instruments","things with wheels","words for tired","verbs for thinking","things that are cold","ways to start a conversation","words for food texture","things you see on a highway","words for intelligent","household chores","types of buildings","words for angry","things that fly","ways to say walk","words for beautiful","parts of a car","words for difficult","ways to disagree politely","things you would pack for a trip","words for happy","careers in health care","ways to say no politely","things you find in an office","words for fast","things that make noise","ways to say very","things made of wood","words for brave","things you do on a Sunday","excuses for skipping the gym","words for calm","items in a bathroom","things that are expensive","words for confused","ways to say thank you","farm animals","things that are sticky","words describing a city","things you plug in","words for friendly","reasons to travel","types of weather events","words for lucky","things in a hardware store","ways to say I agree","things at a wedding","words for honest","things that grow","verbs for speaking","things you can recycle","words for stubborn","things in a hospital","adjectives for a movie","ways to say goodbye","things you would see at the beach","words for important","things in a park","verbs for eating","things that are loud","words for strange","things a teacher says","jobs that start with S","words that rhyme with day","things you find in a wallet","words for a mess","things you can measure","words describing a voice","ways to say hello","things that are soft","words for success","foods from Italy","things that run on batteries","words for nervous","things in a garage","verbs ending in ate","nouns ending in tion","adjectives ending in ous","words starting with pre","words starting with con","compliments you could give a coworker"];
+const SWAPS={good:"excellent, admirable, superb, commendable",bad:"dreadful, inferior, deficient, detrimental",big:"substantial, immense, considerable, sweeping",small:"modest, minute, negligible, slight",said:"remarked, asserted, conceded, insisted",nice:"pleasant, gracious, considerate, charming",important:"crucial, pivotal, essential, consequential",interesting:"compelling, intriguing, absorbing, thought-provoking",hard:"demanding, arduous, formidable, gruelling",easy:"effortless, straightforward, manageable, painless",happy:"elated, content, delighted, buoyant",sad:"dejected, sombre, despondent, wistful",angry:"irate, indignant, livid, exasperated",tired:"weary, drained, fatigued, depleted",smart:"astute, shrewd, perceptive, incisive",fast:"rapid, swift, brisk, hasty",slow:"gradual, sluggish, leisurely, unhurried",think:"consider, suppose, contend, surmise",show:"demonstrate, reveal, illustrate, indicate",get:"obtain, acquire, secure, earn",use:"employ, apply, utilize, harness",change:"alter, revise, transform, overhaul",help:"assist, support, bolster, facilitate",start:"begin, launch, initiate, embark on",end:"conclude, finish, terminate, wrap up",very:"exceedingly, remarkably, decidedly, profoundly","a lot":"plenty, an abundance, a wealth of, scores of",thing:"matter, element, factor, aspect",walk:"stroll, stride, amble, trudge",look:"glance, gaze, inspect, peer",like:"enjoy, appreciate, relish, admire",want:"desire, crave, seek, long for",problem:"issue, obstacle, setback, dilemma",idea:"notion, concept, proposal, insight",strange:"peculiar, odd, bizarre, uncanny",clear:"evident, lucid, explicit, plain",boring:"tedious, dull, monotonous, dreary",funny:"amusing, witty, comical, droll",old:"ancient, aged, antiquated, seasoned",new:"novel, fresh, recent, innovative",scared:"anxious, alarmed, apprehensive, uneasy",talk:"discuss, converse, confer, address",maybe:"perhaps, possibly, conceivably, arguably",beautiful:"stunning, striking, exquisite, radiant",rich:"affluent, wealthy, prosperous, opulent",make:"create, produce, craft, generate"};
+const WORDS=`articulate|adjective|able to express ideas clearly
+candid|adjective|truthful and straightforward
+pragmatic|adjective|dealing with things sensibly and practically
+meticulous|adjective|showing great attention to detail
+ambivalent|adjective|having mixed feelings about something
+tenacious|adjective|holding firmly to a goal; persistent
+nuanced|adjective|showing subtle differences or distinctions
+plausible|adjective|seeming reasonable or probable
+ubiquitous|adjective|found everywhere
+resilient|adjective|able to recover quickly from difficulty
+succinct|adjective|briefly and clearly expressed
+diligent|adjective|careful and hardworking
+lucid|adjective|expressed clearly and easy to understand
+inevitable|adjective|certain to happen
+pivotal|adjective|of crucial importance to how something develops
+volatile|adjective|liable to change rapidly and unpredictably
+tangible|adjective|real and able to be shown or touched
+obsolete|adjective|no longer used or useful
+prudent|adjective|acting with care and thought for the future
+eloquent|adjective|fluent and persuasive in speaking
+complacent|adjective|uncritically satisfied with oneself
+conspicuous|adjective|standing out and easy to notice
+gregarious|adjective|fond of company; sociable
+inherent|adjective|existing as a permanent, essential part
+arbitrary|adjective|based on random choice rather than reason
+benevolent|adjective|well-meaning and kindly
+frugal|adjective|careful and sparing with money
+impartial|adjective|treating all sides equally
+mundane|adjective|ordinary and lacking interest
+superfluous|adjective|more than is needed
+viable|adjective|capable of working successfully
+alleviate|verb|to make a problem or pain less severe
+advocate|verb|to publicly support or recommend
+bolster|verb|to support or strengthen
+concede|verb|to admit something is true, often reluctantly
+deter|verb|to discourage someone from doing something
+elicit|verb|to draw out a response or reaction
+exacerbate|verb|to make a problem worse
+facilitate|verb|to make a process easier
+foster|verb|to encourage the development of something
+hinder|verb|to create difficulties that slow progress
+mitigate|verb|to make something less severe or harmful
+reconcile|verb|to make two things fit together, or restore friendly relations
+scrutinize|verb|to examine closely and thoroughly
+undermine|verb|to weaken gradually or secretly
+validate|verb|to confirm that something is correct or worthwhile
+convey|verb|to communicate an idea or feeling
+discern|verb|to notice something that is not obvious
+emulate|verb|to try to match someone by imitating them
+deliberate|verb|to think carefully before deciding
+alienate|verb|to make someone feel isolated or shut out
+anecdote|noun|a short personal story about an incident
+catalyst|noun|something that causes or speeds up change
+consensus|noun|general agreement among a group
+dilemma|noun|a difficult choice between two options
+discrepancy|noun|a difference between things that should match
+epiphany|noun|a sudden, striking realization
+hindsight|noun|understanding a situation after it has happened
+incentive|noun|something that motivates action
+paradox|noun|a statement that seems contradictory but may be true
+precedent|noun|an earlier event used as a guide for later ones
+premise|noun|an assumption that an argument rests on
+rapport|noun|a close relationship of mutual understanding
+nuance|noun|a subtle difference in meaning or expression
+trade-off|noun|a balance between two good things you cannot fully have together
+caveat|noun|a warning or condition attached to a statement
+momentum|noun|the force that keeps something moving forward
+leverage|noun|power to influence a situation
+ambiguity|noun|openness to more than one meaning
+threshold|noun|the point at which something begins or changes`.split("\n").map(l=>{const[w,p,d]=l.split("|");return{w,p,d}});
+const QA=["What did you eat yesterday, and was it worth it?","Name one thing you would change about {t}.","What is the best advice you have ever received?","Why do people care about {t}?","What is one skill everyone should learn?","Describe your ideal weekend in one sentence.","What is overrated right now?","Who do you admire, and why?","What would you do with an extra hour every day?","What is one thing most people get wrong about {t}?","Name three {c}, then say which one you like best.","What is the last thing that made you laugh?","What is a habit you are proud of?","If you could master {t} overnight, what would you do first?","What is the most useful thing you own?","Where would you live if money did not matter?","What makes a good conversation?","What is a small decision that changed your life?","What is your opinion of {t}, in one sentence?","What do you wish you had learned earlier?","What is the hardest part of {t}?","What would your friends say you talk about too much?","What is one rule you would add to society?","What job would you never want, and why?","What is a question you would like to be asked?"];
+const NAMEIT=[["a hammer","the tool for driving nails"],["a ladder","what you climb to reach a high shelf"],["a thermostat","the device that sets a room's temperature"],["a receipt","the slip of paper you get after paying"],["a stapler","the desk tool that joins papers with metal"],["a colander","the bowl with holes for draining pasta"],["a lighthouse","the tower that guides ships at night"],["a passport","the document you show to cross borders"],["a wrench","the tool for turning nuts and bolts"],["a hinge","the part that lets a door swing"],["a curb","the raised edge between the street and the sidewalk"],["a whisk","the kitchen tool for beating eggs"],["a calendar","the chart of days, weeks and months"],["a faucet","what you turn to get water from a sink"],["a windshield","the front window of a car"],["a pillowcase","the cloth cover for a pillow"],["a doorbell","the button visitors press at your door"],["a funnel","the cone for pouring into a narrow opening"],["a ruler","the straight strip for measuring length"],["a microscope","the instrument for seeing tiny things"],["a compass","the device that points north"],["a gutter","the channel along a roof that carries rain"],["an eyelash","one of the small hairs at the edge of the eyelid"],["a mirror","the glass that shows your reflection"],["a tripod","the three-legged stand for a camera"],["a vending machine","the machine that sells snacks for coins"],["a scarecrow","the figure that keeps birds off crops"],["a broom","what you sweep the floor with"],["an anchor","the heavy object that holds a boat in place"],["a zipper","the fastener with interlocking teeth"],["a crutch","the support you lean on with an injured leg"],["a speed bump","the raised strip that slows cars down"],["a pantry","the small room for storing food"],["a quarry","the place where stone is dug out of the ground"],["a blender","the appliance that purees fruit into a smoothie"],["a rake","the tool for gathering fallen leaves"],["a sponge","the soft, absorbent thing for washing dishes"],["a hydrant","what firefighters connect their hoses to on the street"],["a thimble","the small cap that protects a finger while sewing"],["a podium","the stand a speaker stands behind"],["a skyscraper","a very tall city building"],["a bookmark","what marks your place in a book"],["an apron","what you wear to keep your clothes clean while cooking"],["a canoe","the narrow boat you paddle"],["a toll booth","where you pay to use a road or bridge"]];
+const SHADOW=["The real question about {t} is not whether it matters, but who it matters to.","Most people underestimate {t}, and that is exactly why it deserves a closer look.","If you want to understand {t}, start with the people it affects every single day.","I used to think {t} was simple; now I see it as a series of careful trade-offs.","Let me put it plainly: {t} works best when we are honest about its limits.","There are three things worth knowing about {t}, and the third one surprises everyone.","What makes {t} interesting is not the obvious part, but the detail underneath it.","Ten years from now, we will look back at {t} and wonder why we argued so much.","The strongest argument for {t} is also, oddly enough, the strongest argument against it.","Before we judge {t}, it is worth asking what problem it was meant to solve."];
+const TABOO=`coffee|cup, drink, morning
+airport|plane, fly, travel
+guitar|music, strings, play
+doctor|hospital, sick, medicine
+beach|sand, ocean, water
+smartphone|call, app, screen
+library|books, read, quiet
+birthday|cake, party, age
+winter|cold, snow, season
+dog|pet, bark, animal
+election|vote, president, candidate
+teacher|school, class, students
+pizza|cheese, slice, Italian
+umbrella|rain, wet, open
+movie|film, watch, theater
+gym|exercise, weights, workout
+email|send, inbox, message
+volcano|lava, erupt, mountain
+wedding|marry, bride, ceremony
+garden|plants, flowers, grow
+bridge|river, cross, build
+clock|time, hands, hour
+job interview|job, questions, hire
+camping|tent, outdoors, fire
+chess|board, pieces, king
+vacation|trip, holiday, relax
+bicycle|pedal, ride, wheels
+museum|art, exhibit, history
+elevator|floor, up, building
+recipe|cook, ingredients, instructions
+password|login, secret, account
+traffic|cars, jam, road
+habit|routine, repeat, daily
+deadline|due, date, late
+refrigerator|cold, food, kitchen
+passport|travel, country, document
+alarm clock|wake, morning, ring
+podcast|listen, episode, audio`.split("\n").map(l=>{const[w,b]=l.split("|");return{w,b}});
+
+/* ---------- storage ---------- */
+const KEY="speakdrills.v1";
+let S={days:{},words:{},lvl:{},len:5,pace:1,rate:1,mode:"phone",off:[],load:"light",rec:true};
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
+if(!S.loadV){S.load="heavy";S.loadV=2}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const dayNum=s=>{const[y,m,d]=s.split("-").map(Number);return Math.round(new Date(y,m-1,d).getTime()/864e5)};
+
+/* ---------- random ---------- */
+let seed=(Date.now()^0x9e3779b9)>>>0;
+const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const recent=[];
+const pick=(arr,key=x=>String(x))=>{for(let i=0;i<12;i++){const x=arr[Math.floor(rnd()*arr.length)];if(!recent.includes(key(x))||i===11){recent.push(key(x));if(recent.length>30)recent.shift();return x}}};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const domains=Object.keys(TOPICS);
+const topic=(not)=>{const d=pick(domains.filter(x=>x!==not));return{d,t:pick(TOPICS[d])}};
+
+/* ---------- word schedule (Leitner: 1,2,4,8,16 days) ---------- */
+const GAPS=[0,1,2,4,8,16];
+const wstate=w=>S.words[w]||{b:0,due:0};
+const dueWords=()=>WORDS.filter(x=>{const s=S.words[x.w];return s&&s.due<=dayNum(today())});
+const nextWord=()=>{const due=dueWords();if(due.length)return pick(due,x=>x.w);const fresh=WORDS.filter(x=>!S.words[x.w]);return pick(fresh.length?fresh:WORDS,x=>x.w)};
+const grade=(w,r)=>{const s=wstate(w);const b=r===0?1:Math.min(5,s.b+(r===2?2:1));S.words[w]={b,due:dayNum(today())+GAPS[b]};save();stats()};
+
+/* ---------- drill generators: each returns a script of steps ---------- */
+const T=s=>Math.round(s*S.pace*(1+((S.lvl[cur?.id]||3)-3)*.12));
+const DRILLS=[
+ {id:"quick",w:2,load:"heavy",name:"Quick take",est:60,gen(){const{t}=topic();const a=pick(ANGLES).replace("{t}",t);const n=T(45);return[{say:"Quick take. "+a,show:a,sub:"Point, reason, example, point."},{say:`You have ${n} seconds. Go.`},{timer:n,label:"Speak"},{rate:"talk"}]}},
+ {id:"retell",w:3,load:"heavy",name:"Shrinking retell",est:140,gen(){const{t}=topic();const a=pick(ANGLES).replace("{t}",t);const[x,y,z]=[T(60),T(45),T(30)];return[{say:"Shrinking retell. "+a+` First pass, ${x} seconds. Go.`,show:a,sub:"Same message three times, less time each pass."},{timer:x,label:"Pass 1"},{say:`Again, same points, ${y} seconds. Go.`},{timer:y,label:"Pass 2"},{say:`Last pass, only the core. ${z} seconds. Go.`},{timer:z,label:"Pass 3"},{rate:"talk"}]}},
+ {id:"rapid",w:3,load:"medium",name:"Rapid fire",est:40,gen(){const c=pick(CATS);const n=T(30);return[{say:`Rapid fire. Name as many ${c} as you can. ${n} seconds. Go.`,show:"Name as many "+c+" as you can.",sub:"Do not stop to judge; keep the words coming."},{timer:n,label:"Name them"},{rate:"talk"}]}},
+ {id:"swap",w:1,load:"light",name:"Word swap",est:40,gen(){const p=pick(Object.keys(SWAPS));const n=T(15);return[{say:`Word swap. Instead of "${p}", say three sharper words, each in a short phrase. Go.`,show:`Instead of “${p}”…`,sub:"Three stronger alternatives, each used in a phrase."},{timer:n,label:"Swap"},{say:"Some options: "+SWAPS[p]+".",sub:"Options: "+SWAPS[p]},{pause:1500}]}},
+ {id:"useit",w:1,load:"light",name:"Use it",est:60,gen(){const w=nextWord();const{t}=topic();const n=T(35);return[{say:`Use it. ${w.w}. ${w.p}. Meaning: ${w.d}. Use ${w.w} in two sentences about ${t}. Go.`,show:`${w.w}: use it twice, about ${t}.`,sub:`${w.w} (${w.p}): ${w.d}`},{timer:n,label:"Use it"},{rate:"word",w:w.w}]}},
+ {id:"recall",w:2,load:"light",name:"Recall",est:30,gen(){const w=nextWord();return[{say:`Recall. Which word means: ${w.d}? It starts with ${w.w[0].toUpperCase()}.`,show:`Which word means “${w.d}”?`,sub:`Starts with ${w.w[0].toUpperCase()}, ${w.w.length} letters.`},{timer:6,label:"Think"},{say:`The word is ${w.w}. Say a sentence with it.`,show:w.w,sub:`${w.w} (${w.p}): ${w.d}`},{timer:T(12),label:"Say it"},{rate:"word",w:w.w}]}},
+ {id:"banned",w:2,load:"medium",name:"Banned words",est:55,gen(){const c=pick(TABOO,x=>x.w);const n=T(40);return[{say:`Banned words. Describe ${c.w} without saying ${c.b.replace(/, ([^,]*)$/," or $1")}, or the word itself. ${n} seconds. Go.`,show:`Describe “${c.w}”`,sub:"Banned: "+c.b},{timer:n,label:"Describe"},{rate:"talk"}]}},
+ {id:"chain",w:1,load:"heavy",name:"Topic chain",est:75,gen(){const a=topic();const b=topic(a.d);const n=T(30);return[{say:`Topic chain. Start talking about ${a.t}. Go.`,show:"Talk about "+a.t+".",sub:"A bridge topic arrives halfway."},{timer:n,label:"Topic A"},{say:`Now bridge to ${b.t}. Connect it smoothly.`,show:`Bridge from ${a.t} to ${b.t}.`},{timer:n,label:"Bridge"},{rate:"talk"}]}},
+ {id:"qa",w:3,load:"medium",name:"Quick answer",est:75,gen(){const qs=shuffle(QA).slice(0,6).map(q=>q.replace("{t}",()=>topic().t).replace("{c}",()=>pick(CATS)));const n=Math.max(4,T(6));return[{say:"Quick answer. Six questions. Answer each in one full sentence, starting before the beep fades.",show:"Six questions, one sentence each.",sub:"Start talking within three seconds; a rough start beats a late perfect one."},...qs.flatMap((q,i)=>[{say:q,show:q,sub:"Question "+(i+1)+" of 6"},{timer:n,label:"Answer"}]),{rate:"talk"}]}},
+ {id:"nameit",w:3,load:"light",name:"Name it",est:60,gen(){const qs=shuffle(NAMEIT).slice(0,6);const n=Math.max(3,Math.round(3*S.pace));return[{say:"Name it. I describe a thing; say its name as fast as you can.",show:"Say the noun as fast as you can.",sub:"Six quick ones."},...qs.flatMap(([w,c],i)=>[{say:c+"?",show:c+"?",sub:(i+1)+" of 6"},{timer:n,label:"Name it"},{say:"It's "+w+".",sub:"Answer: "+w}]),{rate:"none"}]}},
+ {id:"adj",w:3,load:"medium",name:"Adjective sprint",est:45,gen(){const c=pick(TABOO,x=>x.w);const k=pick(["adjectives","precise adjectives","adjectives a critic would use","adjectives a child would use","positive and negative adjectives"]);const n=T(20);return[{say:`Adjective sprint. Give five ${k} for ${c.w}. ${n} seconds. Go.`,show:`Five ${k} for “${c.w}”.`,sub:"Aim for words you rarely say."},{timer:n,label:"Describe"},{rate:"talk"}]}},
+ {id:"shadow",w:2,load:"light",name:"Shadow",est:70,gen(){const lines=shuffle(SHADOW).slice(0,3).map(l=>l.replace("{t}",topic().t));return[{say:"Shadow. Speak along with me, a half beat behind. Three lines, each a little faster.",show:"Speak along, half a beat behind.",sub:"Match the rhythm and stress, not just the words."},...lines.flatMap((l,i)=>[{show:l,sub:"Line "+(i+1)+" of 3",pause:300},{say:l,vr:[.85,1,1.15][i]},{say:l,vr:[.85,1,1.15][i]},{pause:600}]),{rate:"talk"}]}},
+ {id:"quiz",w:1,load:"light",name:"Word quiz",est:25,phone:true,gen(){const w=nextWord();const others=shuffle(WORDS.filter(x=>x.w!==w.w&&x.p===w.p)).slice(0,3);const opts=shuffle([w,...others]).map(x=>x.w);return[{show:`Which word means “${w.d}”?`,sub:w.p,quiz:{opts,ans:w.w}},{say:`${w.w}: ${w.d}.`,sub:`${w.w} (${w.p}): ${w.d}`,pause:400},{rate:"word",w:w.w,auto:true}]}}
+];
+let cur=null;const LOADS=["light","medium","heavy"];
+
+/* ---------- speech ---------- */
+const syn=window.speechSynthesis;let voice=null,ttsCap=null;
+const pickVoice=()=>{try{const v=syn.getVoices().filter(v=>/^en/i.test(v.lang));voice=v.find(v=>/natural|enhanced|premium|google us/i.test(v.name))||v.find(v=>v.localService)||v[0]||null}catch(e){}};
+if(syn){pickVoice();syn.onvoiceschanged=pickVoice}
+if(window.claude&&claude.use)claude.use("tts").then(t=>{ttsCap=t}).catch(()=>{});
+const sayOne=(s,vr=1)=>new Promise(res=>{
+  if(syn&&(voice||syn.getVoices().length||!ttsCap)){
+    try{const u=new SpeechSynthesisUtterance(s);if(voice)u.voice=voice;u.rate=S.rate*vr;let done=false;const fin=()=>{if(!done){done=true;clearTimeout(g);res()}};u.onend=fin;u.onerror=fin;const g=setTimeout(fin,(s.split(" ").length*0.55/S.rate+2)*1000);syn.speak(u);return}catch(e){}
+  }
+  if(ttsCap){ttsCap.speak(s,{rate:Math.min(1.5,S.rate*vr)}).then(res,res);return}
+  setTimeout(res,s.split(" ").length*350);
+});
+const hush=()=>{try{syn&&syn.cancel()}catch(e){}try{ttsCap&&ttsCap.stop()}catch(e){}};
+
+/* ---------- beeps ---------- */
+let ac=null;
+const beep=(f=880,ms=140,n=1)=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+i*(ms+90)/1000;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+ms/1000);o.start(t);o.stop(t+ms/1000+.02)}}catch(e){}};
+
+/* ---------- recording (needs the app on its own address; hidden inside Claude) ---------- */
+const canRec=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder&&window.indexedDB)&&window.isSecureContext;
+let mic=null,rec=null,chunks=[],dbp=null;
+const db=()=>dbp||(dbp=new Promise((res,rej)=>{const q=indexedDB.open("speakdrills",1);q.onupgradeneeded=()=>q.result.createObjectStore("clips",{keyPath:"id",autoIncrement:true});q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}));
+const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction("clips",mode);const out=fn(t.objectStore("clips"));t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)})};
+let micBlocked=false,lastBlob=null;
+async function micOn(){if(!canRec||!S.rec||micBlocked)return false;if(mic)return true;try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return true}catch(e){mic=null;micBlocked=true;$("recRow").classList.add("hide");return false}}
+function micOff(){if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}}
+function recStart(){if(!mic)return;try{chunks=[];rec=new MediaRecorder(mic);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.start()}catch(e){rec=null}}
+function recStop(meta){return new Promise(res=>{if(!rec||rec.state==="inactive"){rec=null;return res()}const r0=rec;rec=null;r0.onstop=async()=>{try{const blob=new Blob(chunks,{type:r0.mimeType||"audio/mp4"});lastBlob=blob;/* clips are played back once, then discarded; nothing is stored */}catch(e){}res()};r0.stop()})}
+async function prune(){const all=await tx("readonly",st=>st.getAllKeys());if(all&&all.length>10)await tx("readwrite",st=>{all.slice(0,all.length-10).forEach(k=>st.delete(k))})}
+async function listClips(){if(!canRec)return;let all=[];try{all=(await tx("readonly",st=>st.getAll()))||[]}catch(e){}$("recPanel").classList.toggle("hide",!all.length);const box=$("recList");box.innerHTML="";
+  all.reverse().forEach(c=>{const el=document.createElement("div");el.className="clip";const t=document.createElement("div");const b=document.createElement("b");b.textContent=c.drill;const sm=document.createElement("small");sm.textContent=" "+new Date(c.ts).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" · "+c.prompt;t.append(b,sm);
+    const del=document.createElement("button");del.textContent="Delete";del.onclick=async()=>{await tx("readwrite",st=>st.delete(c.id));listClips()};
+    const a=document.createElement("audio");a.controls=true;a.preload="none";a.src=URL.createObjectURL(c.blob);el.append(t,del,a);box.appendChild(el)})}
+
+async function playBlob(b){const a=new Audio(URL.createObjectURL(b));a.playbackRate=1.25;a.preservesPitch=true;let done=false;a.onended=a.onerror=()=>{done=true};try{await a.play()}catch(e){return}
+  try{while(!done){await new Promise(r=>setTimeout(r,150));if(ctl.paused&&!a.paused)a.pause();else if(!ctl.paused&&a.paused&&!done)a.play().catch(()=>{});check()}}finally{a.pause();URL.revokeObjectURL(a.src)}}
+
+/* ---------- runner ---------- */
+const $=id=>document.getElementById(id);
+const ctl={run:false,paused:false,skip:false,stop:false,repeat:false,cut:false,onTap:null};
+const SKIP={},STOP={},REPEAT={};
+const check=()=>{if(ctl.stop)throw STOP;if(ctl.skip)throw SKIP;if(ctl.repeat)throw REPEAT};
+const holdWhilePaused=async()=>{while(ctl.paused){await new Promise(r=>setTimeout(r,120));check()}};
+const speak=async(text,vr=1)=>{const parts=text.match(/[^.?!]+[.?!]*/g)||[text];for(const p of parts){for(;;){await holdWhilePaused();check();ctl.cut=false;await sayOne(p.trim(),vr);check();if(!ctl.cut)break}}};
+const fmt=s=>Math.floor(s/60)+":"+String(Math.max(0,Math.ceil(s)%60)).padStart(2,"0");
+const arc=f=>{$("arc").style.strokeDashoffset=565.5*(1-Math.max(0,Math.min(1,f)))};
+let setStart=0,setPlanned=0,setDone=0,secsDone=0;
+const timer=async(n,label)=>{$("phase").textContent=label;beep(880,120);let recording=false;if(!["Think","Choose","Name it"].includes(label)){recording=await micOn();if(recording)recStart()}try{let left=n,last=performance.now();while(left>0){await new Promise(r=>setTimeout(r,100));check();const now=performance.now();if(!ctl.paused){left-=(now-last)/1000;secsDone+=(now-last)/1000;if(Math.abs(left-n/2)<.06&&n>=20)beep(660,80)}last=now;$("secs").textContent=fmt(left);arc(left/n)}}finally{if(recording)await recStop({drill:cur?cur.name+(label&&label.startsWith("Pass")?" ("+label+")":""):"Drill",prompt:$("prompt").textContent.slice(0,90)})}beep(520,180,2);await new Promise(r=>setTimeout(r,500))};
+const waitTap=(ms)=>new Promise(res=>{let t=setTimeout(()=>{ctl.onTap=null;res(null)},ms);ctl.onTap=v=>{clearTimeout(t);ctl.onTap=null;res(v)}});
+const show=(st)=>{if(st.show!=null)$("prompt").textContent=st.show;if(st.sub!=null)$("sub").textContent=st.sub};
+const drive=()=>S.mode==="drive";
+
+async function runStep(st){
+  show(st);
+  if(st.say)await speak(st.say,st.vr||1);
+  if(st.timer)await timer(st.timer,st.label);
+  if(st.pause){await new Promise(r=>setTimeout(r,st.pause));check()}
+  if(st.quiz){const box=$("opts");box.innerHTML="";box.classList.remove("hide");
+    st.quiz.opts.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>ctl.onTap&&ctl.onTap(o);box.appendChild(b)});
+    $("phase").textContent="Choose";const v=await waitTap(20000);check();
+    [...box.children].forEach(b=>{if(b.textContent===st.quiz.ans)b.classList.add("right");else if(b.textContent===v)b.classList.add("wrong")});
+    st.quiz.result=v===st.quiz.ans;cur.quizOk=st.quiz.result;beep(st.quiz.result?990:330,150);await new Promise(r=>setTimeout(r,900));box.classList.add("hide")}
+  if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;micOff();$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await playBlob(b)}
+  if(st.rate){let r=1;
+    if(st.auto)r=cur.quizOk?1:0;
+    else if(!drive()){$("rate").classList.remove("hide");$("phase").textContent="How did it go?";const v=await waitTap(6000);$("rate").classList.add("hide");check();if(v!=null)r=+v}
+    if(st.rate==="word")grade(st.w,r);
+    else{const id=cur.id;const h=(S.lvl["h_"+id]||[]).concat(r).slice(-3);S.lvl["h_"+id]=h;let l=S.lvl[id]||3;
+      if(h.length===3&&h.every(x=>x===2)){l=Math.max(1,l-1);S.lvl["h_"+id]=[]} /* easy three times: less time, more pressure */
+      else if(h.slice(-2).length===2&&h.slice(-2).every(x=>x===0)){l=Math.min(5,l+1);S.lvl["h_"+id]=[]}
+      S.lvl[id]=l;save()}}
+}
+function buildSet(){const pool=DRILLS.filter(d=>!S.off.includes(d.id)&&!(d.phone&&drive())&&!(drive()&&LOADS.indexOf(d.load)>LOADS.indexOf(S.load)));if(!pool.length)return[];
+  const out=[];let tot=0,guard=0;const target=S.len*60;const sum=pool.reduce((a,d)=>a+(d.w||1),0);
+  while(tot<target&&guard++<200){let x=rnd()*sum,d=pool[0];for(const c of pool){x-=(c.w||1);if(x<0){d=c;break}}if(pool.length>1&&out.length&&out[out.length-1].id===d.id)continue;out.push(d);tot+=d.est*S.pace}
+  setPlanned=tot;return out}
+async function runSet(){
+  const list=buildSet();if(!list.length){$("prompt").textContent="Turn on at least one drill below.";return}
+  Object.assign(ctl,{run:true,paused:false,skip:false,stop:false,repeat:false});ui();keepAwake(true);mediaOn();
+  setStart=Date.now();secsDone=0;setDone=0;$("setBar").style.width="0%";
+  try{await speak(`Set of ${list.length} drills. Starting now.`)}catch(e){if(e!==SKIP&&e!==REPEAT)return end()}
+  for(let k=0;k<list.length;k++){
+    cur=list[k];lastBlob=null;let steps=cur.gen();
+    for(;;){$("dName").textContent=cur.name+" · "+(k+1)+" of "+list.length;$("sub").textContent="";
+      try{for(const st of steps)await runStep(st);break}
+      catch(e){hush();if(e===STOP)return end(true);if(e===SKIP){ctl.skip=false;break}if(e===REPEAT){ctl.repeat=false;continue}throw e}}
+    setDone=k+1;$("setBar").style.width=(100*setDone/list.length)+"%";
+  }
+  try{ctl.skip=false;await speak("Set complete. Nice work.")}catch(e){}
+  end(true);
+}
+function end(done){hush();micOff();const mins=Math.round((Date.now()-setStart)/60000);if(done&&setStart){const d=today();S.days[d]=(S.days[d]||0)+Math.max(1,mins);save()}
+  Object.assign(ctl,{run:false,paused:false});cur=null;lastBlob=null;keepAwake(false);ui();stats();
+  $("dName").textContent="Done";$("phase").textContent="Start another set any time";$("secs").textContent=S.len+":00";arc(0);
+  $("prompt").textContent="Set finished. Your streak and words are saved on this phone.";$("sub").textContent="";$("opts").classList.add("hide");$("rate").classList.add("hide")}
+
+/* ---------- controls ---------- */
+const pause=()=>{if(!ctl.run)return;ctl.paused=!ctl.paused;if(ctl.paused){ctl.cut=true;hush();$("phase").textContent="Paused"}ui()};
+const next=()=>{if(!ctl.run)return;ctl.paused=false;ctl.skip=true;hush();if(ctl.onTap)ctl.onTap(null);ui()};
+const repeat=()=>{if(!ctl.run)return;ctl.paused=false;ctl.repeat=true;hush();if(ctl.onTap)ctl.onTap(null);ui()};
+const stop=()=>{if(!ctl.run)return;ctl.paused=false;ctl.stop=true;hush();if(ctl.onTap)ctl.onTap(null)};
+function ui(){$("start").classList.toggle("hide",ctl.run);$("ctrls").classList.toggle("hide",!ctl.run);$("bPause").textContent=ctl.paused?"Resume":"Pause"}
+$("start").onclick=()=>{beep(1,1);try{syn&&syn.speak(new SpeechSynthesisUtterance(""))}catch(e){}runSet()};
+$("bPause").onclick=pause;$("bNext").onclick=next;$("bRepeat").onclick=repeat;$("bStop").onclick=stop;
+$("rate").onclick=e=>{const r=e.target.closest("button");if(r&&ctl.onTap)ctl.onTap(r.dataset.r)};
+document.addEventListener("keydown",e=>{if(!ctl.run)return;if(e.key===" "){e.preventDefault();pause()}else if(e.key==="ArrowRight")next();else if(e.key==="r")repeat();else if(e.key==="Escape")stop()});
+
+/* screen wake lock and media keys (work best once the app has its own address) */
+let lock=null;
+async function keepAwake(on){try{if(on&&navigator.wakeLock)lock=await navigator.wakeLock.request("screen");else if(lock){lock.release();lock=null}}catch(e){}}
+let silent=null;
+function mediaOn(){try{if(!silent){const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);silent=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));silent.loop=true;silent.volume=.01}
+  silent.play().catch(()=>{});
+  if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:"Speak Drills",artist:"Practice set"});
+    navigator.mediaSession.setActionHandler("pause",pause);navigator.mediaSession.setActionHandler("play",pause);
+    navigator.mediaSession.setActionHandler("nexttrack",next);navigator.mediaSession.setActionHandler("previoustrack",repeat)}}catch(e){}}
+
+/* ---------- settings ---------- */
+function chips(el,items,get,set,multi){el.innerHTML="";items.forEach(([v,l])=>{const b=document.createElement("button");b.textContent=l;b.setAttribute("aria-pressed",String(multi?!S.off.includes(v):get()===v));b.onclick=()=>{set(v);save();render()};el.appendChild(b)})}
+function setMode(m){S.mode=m;save();document.body.classList.toggle("drive",m==="drive");$("mPhone").setAttribute("aria-pressed",String(m==="phone"));$("mDrive").setAttribute("aria-pressed",String(m==="drive"))}
+$("mPhone").onclick=()=>setMode("phone");$("mDrive").onclick=()=>setMode("drive");
+function render(){
+  chips($("cLen"),[[3,"3 min"],[5,"5 min"],[10,"10 min"]],()=>S.len,v=>{S.len=v;if(!ctl.run)$("secs").textContent=v+":00"});
+  chips($("cPace"),[[.75,"Shorter"],[1,"Normal"],[1.35,"Longer"]],()=>S.pace,v=>S.pace=v);
+  chips($("cRate"),[[.85,"Slower"],[1,"Normal"],[1.2,"Faster"]],()=>S.rate,v=>S.rate=v);
+  chips($("cRec"),[[true,"On"],[false,"Off"]],()=>S.rec,v=>S.rec=v);
+  chips($("cLoad"),[["light","Light only"],["medium","Light + medium"],["heavy","All drills"]],()=>S.load,v=>S.load=v);
+  chips($("cDrills"),DRILLS.map(d=>[d.id,d.name]),null,v=>{S.off=S.off.includes(v)?S.off.filter(x=>x!==v):S.off.concat(v)},true);
+}
+function stats(){const days=Object.keys(S.days).filter(d=>S.days[d]>0).map(dayNum);const t=dayNum(today());let s=0;for(let d=days.includes(t)?t:t-1;days.includes(d);d--)s++;
+  $("stStreak").textContent=s;$("stToday").textContent=S.days[today()]||0;
+  $("stKnown").textContent=Object.values(S.words).filter(x=>x.b>=3).length;$("stDue").textContent=dueWords().length}
+if(canRec){$("recRow").classList.remove("hide")}
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+setMode(S.mode);render();stats();$("secs").textContent=S.len+":00";
+}
+</script>
+</body>
+</html>
