@@ -61,6 +61,7 @@ h2{font-size:18px;margin:0 0 10px;font-weight:800}
 .row label{font-weight:600;min-width:9em}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 .hide{display:none!important}
+.ans{display:grid;gap:10px;width:100%;justify-items:stretch}.ans audio{width:100%}.ans .note{margin:0;text-align:center}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
 .tile b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -108,6 +109,12 @@ body.drive .prompt{font-size:clamp(24px,6.5vw,34px)}
     </div>
     <div class="prompt" id="prompt">Press start. Prompts are read aloud and the set advances by itself, so you never need to look.</div>
     <div class="sub" id="sub"></div>
+    <div class="ans hide" id="ans">
+      <button class="big" id="ansPlay">Play my answer</button>
+      <audio id="ansAudio" controls playsinline preload="auto"></audio>
+      <button class="tbtn" id="ansDone">Done listening</button>
+      <p class="note" id="ansDiag"></p>
+    </div>
     <textarea id="typeBox" class="hide" rows="3" placeholder="Type your answer here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
     <div class="opts hide" id="opts"></div>
     <div class="rate hide" id="rate">
@@ -359,8 +366,10 @@ function micStat(t){const el=document.getElementById("micStat");if(el)el.textCon
 function micInit(){if(!canRec)micStat(window.MediaRecorder?"Recording is not available in this view. Open the app from your own Netlify address (home-screen icon) to record.":"This browser cannot record audio.")}
 async function micOn(){if(!canRec||!S.rec||micBlocked)return false;if(mic)return true;try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return true}catch(e){mic=null;micBlocked=true;micStat("Microphone access was refused. On iPhone: Settings, Apps, Safari, Microphone, Allow; then reopen the app.");return false}}
 function micOff(){if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}}
-function recStart(){if(!mic)return;try{chunks=[];rec=new MediaRecorder(mic);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.start()}catch(e){rec=null}}
-function recStop(meta){return new Promise(res=>{if(!rec||rec.state==="inactive"){rec=null;return res()}const r0=rec;rec=null;r0.onstop=async()=>{try{const blob=new Blob(chunks,{type:r0.mimeType||"audio/mp4"});lastBlob=blob;/* clips are played back once, then discarded; nothing is stored */}catch(e){}res()};r0.stop()})}
+let recErr="";
+const recMime=()=>{try{for(const t of ["audio/mp4","audio/mp4;codecs=mp4a.40.2","audio/aac","audio/webm;codecs=opus","audio/webm"])if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))return t}catch(e){}return ""};
+function recStart(){if(!mic)return;try{chunks=[];recErr="";const mt=recMime();rec=mt?new MediaRecorder(mic,{mimeType:mt}):new MediaRecorder(mic);rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};rec.onerror=e=>{recErr=(e.error&&e.error.name)||"recorder error"};rec.start(1000)}catch(e){rec=null;recErr="start failed: "+e.name}}
+function recStop(meta){return new Promise(res=>{if(!rec||rec.state==="inactive"){rec=null;return res()}const r0=rec;rec=null;r0.onstop=async()=>{try{const mt=(r0.mimeType||(chunks[0]&&chunks[0].type)||"audio/mp4").split(";")[0];const blob=new Blob(chunks,{type:mt});lastBlob=blob.size?blob:null;if(!blob.size)recErr=recErr||"empty recording";/* clips are played back once, then discarded; nothing is stored */}catch(e){}res()};r0.stop()})}
 async function prune(){const all=await tx("readonly",st=>st.getAllKeys());if(all&&all.length>10)await tx("readwrite",st=>{all.slice(0,all.length-10).forEach(k=>st.delete(k))})}
 async function listClips(){if(!canRec)return;let all=[];try{all=(await tx("readonly",st=>st.getAll()))||[]}catch(e){}$("recPanel").classList.toggle("hide",!all.length);const box=$("recList");box.innerHTML="";
   all.reverse().forEach(c=>{const el=document.createElement("div");el.className="clip";const t=document.createElement("div");const b=document.createElement("b");b.textContent=c.drill;const sm=document.createElement("small");sm.textContent=" "+new Date(c.ts).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" · "+c.prompt;t.append(b,sm);
@@ -369,6 +378,15 @@ async function listClips(){if(!canRec)return;let all=[];try{all=(await tx("reado
 
 let player=null;
 function unlockPlayer(){try{if(!player){player=new Audio();player.setAttribute("playsinline","")}player.src=silentURL();player.play().then(()=>player.pause()).catch(()=>{})}catch(e){}}
+async function listenBack(b,opts={}){const box=$("ans"),a=$("ansAudio"),dg=$("ansDiag");box.classList.remove("hide");
+  const url=URL.createObjectURL(b);let done=false,err="";a.onended=()=>{done=true};a.onerror=()=>{err="cannot play ("+(a.error?a.error.code:"?")+")";show()};
+  const show=()=>{dg.textContent=`${b.type||"unknown type"} · ${Math.round(b.size/1024)} KB`+(isFinite(a.duration)&&a.duration>0?` · ${a.duration.toFixed(1)} s`:"")+(err?` · ${err}`:"")+(recErr?` · ${recErr}`:"")};
+  const rate=opts.rate||1.25;a.onloadedmetadata=()=>{try{a.playbackRate=rate}catch(e){}show()};a.src=url;a.load();show();
+  const go=async()=>{try{a.playbackRate=rate;await a.play();err=""}catch(e){err="tap Play ("+e.name+")"}show()};
+  $("ansPlay").onclick=()=>{a.currentTime=0;go()};$("ansDone").onclick=()=>{done=true};
+  await go();
+  const t0=Date.now(),limit=drive()?Math.max(8,(b.size/2000))*1000+15000:120000;
+  try{while(!done&&Date.now()-t0<limit){await new Promise(r=>setTimeout(r,150));if(ctl.run){if(ctl.paused&&!a.paused)a.pause();check()}}}finally{a.pause();box.classList.add("hide");a.removeAttribute("src");a.load();setTimeout(()=>URL.revokeObjectURL(url),1000)}}
 async function playBlob(b){if(!player)unlockPlayer();const a=player;a.src=URL.createObjectURL(b);a.defaultPlaybackRate=1.25;a.playbackRate=1.25;a.preservesPitch=true;let done=false;a.onended=a.onerror=()=>{done=true};
   try{await a.play();a.playbackRate=1.25}catch(e){micStat("Playback was blocked by the browser. Tap Test microphone once, then start the set again.");return}
   try{while(!done){await new Promise(r=>setTimeout(r,150));if(ctl.paused&&!a.paused)a.pause();else if(!ctl.paused&&a.paused&&!done)a.play().catch(()=>{});check()}}finally{a.pause();try{URL.revokeObjectURL(a.src)}catch(e){}}}
@@ -401,7 +419,7 @@ const SKIP={},STOP={},REPEAT={};
 const check=()=>{if(ctl.stop)throw STOP;if(ctl.skip)throw SKIP;if(ctl.repeat)throw REPEAT};
 const holdWhilePaused=async()=>{while(ctl.paused){await new Promise(r=>setTimeout(r,120));check()}};
 const speak=async(text,vr=1)=>{const parts=text.match(/[^.?!]+[.?!]*/g)||[text];for(const p of parts){for(;;){await holdWhilePaused();check();ctl.cut=false;await sayOne(p.trim(),vr);check();if(!ctl.cut)break}}};
-const fmt=s=>Math.floor(s/60)+":"+String(Math.max(0,Math.ceil(s)%60)).padStart(2,"0");
+const fmt=s=>(s=Math.max(0,s),Math.floor(s/60))+":"+String(Math.max(0,Math.ceil(s)%60)).padStart(2,"0");
 const arc=f=>{$("arc").style.strokeDashoffset=565.5*(1-Math.max(0,Math.min(1,f)))};
 let setStart=0,setPlanned=0,setDone=0,secsDone=0;
 const timer=async(n,label,chk)=>{$("phase").textContent=label;beep(880,120);let recording=false;const tb=$("typeBox");const doType=typing()&&label!=="Think";
@@ -425,7 +443,8 @@ async function runStep(st){
     $("phase").textContent="Choose";const qt=performance.now();const v=await waitTap(20000);check();if(M){M.tot++;if(v===st.quiz.ans)M.ok++;if(v!=null)M.lat.push((performance.now()-qt)/1000);else M.nr++}
     [...box.children].forEach(b=>{if(b.textContent===st.quiz.ans)b.classList.add("right");else if(b.textContent===v)b.classList.add("wrong")});
     st.quiz.result=v===st.quiz.ans;cur.quizOk=st.quiz.result;beep(st.quiz.result?990:330,150);await speak(st.quiz.result?"Correct.":"Not quite. It's "+st.quiz.ans+".");box.classList.add("hide")}
-  if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await playBlob(b)}
+  if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;micOff();ana=null;anaSrc=null;$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await listenBack(b)}
+  else if(st.rate==="talk"&&S.resp==="speak"&&recErr){$("sub").textContent="Recording problem: "+recErr}
   if(st.rate){let r=1;
     if(st.auto)r=cur.quizOk?1:0;
     else if(!drive()){$("rate").classList.remove("hide");$("phase").textContent="How did it go?";const v=await waitTap(6000);$("rate").classList.add("hide");check();if(v!=null)r=+v;if(M&&v!=null)M.rt=r}
@@ -471,8 +490,7 @@ function ui(){$("start").classList.toggle("hide",ctl.run);$("ctrls").classList.t
 $("start").onclick=()=>{beep(1,1);try{syn&&syn.speak(new SpeechSynthesisUtterance(""))}catch(e){}unlockPlayer();
   const p=(S.resp==="speak"&&!micBlocked)?micOn().then(ok=>{if(ok)micStat("Microphone ready. Each spoken answer is played back, then deleted.")}):Promise.resolve();p.then(runSet)};
 $("micTest").onclick=async()=>{unlockPlayer();const ok=await micOn();if(!ok){if(!canRec)micInit();return}micStat("Recording for 3 seconds: say something...");recStart();await new Promise(r=>setTimeout(r,3000));await recStop({});micOff();
-  if(!lastBlob){micStat("Nothing was captured. Check that no other app is using the microphone.");return}micStat("Playing it back...");const b=lastBlob;lastBlob=null;
-  const a=player;a.src=URL.createObjectURL(b);a.playbackRate=1;try{await a.play();a.onended=()=>micStat("Microphone works. Your answers will be played back after each speaking drill.")}catch(e){micStat("Recorded, but playback was blocked: "+e.name)}};
+  if(!lastBlob){micStat("Nothing was captured"+(recErr?" ("+recErr+")":"")+". Check that no other app is using the microphone.");return}micStat("Playing it back...");const b=lastBlob;lastBlob=null;micStat("Recorded. Your clip is in the player at the top; it should play now, or tap Play my answer.");$("ans").scrollIntoView({block:"center"});await listenBack(b,{rate:1}).catch(()=>{});micStat("If you heard yourself, recording works. If not, send me the grey line that was under the player.")};
 $("bPause").onclick=pause;$("bNext").onclick=next;$("bRepeat").onclick=repeat;$("bStop").onclick=stop;
 $("rate").onclick=e=>{const r=e.target.closest("button");if(r&&ctl.onTap)ctl.onTap(r.dataset.r)};
 document.addEventListener("keydown",e=>{if(!ctl.run)return;if(e.key===" "){e.preventDefault();pause()}else if(e.key==="ArrowRight")next();else if(e.key==="r")repeat();else if(e.key==="Escape")stop()});
