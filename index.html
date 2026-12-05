@@ -61,6 +61,8 @@ h2{font-size:18px;margin:0 0 10px;font-weight:800}
 .row label{font-weight:600;min-width:9em}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 .hide{display:none!important}
+#typeBox{width:100%;font:17px/1.4 inherit;font-family:inherit;padding:12px;border-radius:14px;border:2px solid var(--acc);background:var(--bg);color:var(--ink);resize:none}
+.tbtn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
 .clip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.clip audio{width:100%;grid-column:1/-1;height:40px}.clip small{color:var(--mute)}.clip button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px}
 /* drive mode: everything but the ring, prompt and two huge buttons disappears */
 body.drive .panel,body.drive .sub,body.drive .rate,body.drive .opts{display:none!important}
@@ -96,6 +98,7 @@ body.drive .prompt{font-size:clamp(24px,6.5vw,34px)}
     </div>
     <div class="prompt" id="prompt">Press start. Prompts are read aloud and the set advances by itself, so you never need to look.</div>
     <div class="sub" id="sub"></div>
+    <textarea id="typeBox" class="hide" rows="3" placeholder="Type your answer here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
     <div class="opts hide" id="opts"></div>
     <div class="rate hide" id="rate">
       <button data-r="0">Again</button><button data-r="1">Good</button><button data-r="2">Easy</button>
@@ -131,10 +134,13 @@ body.drive .prompt{font-size:clamp(24px,6.5vw,34px)}
     <div class="row"><label>Set length</label><div class="chips" id="cLen"></div></div>
     <div class="row"><label>Answer time</label><div class="chips" id="cPace"></div></div>
     <div class="row"><label>Voice speed</label><div class="chips" id="cRate"></div></div>
-    <div class="row hide" id="recRow"><label>Record answers</label><div class="chips" id="cRec"></div></div>
+    <div class="row"><label>Answer by</label><div class="chips" id="cResp"></div></div>
+    <div class="row" id="recRow"><label>Record answers</label><div class="chips" id="cRec"></div><button class="tbtn" id="micTest">Test microphone</button></div>
+    <p class="note" id="micStat" style="margin-top:-4px"></p>
+    <div class="row" style="align-items:flex-start"><label>Voice</label><div class="chips" id="cVoice"></div></div>
     <div class="row"><label>In the car</label><div class="chips" id="cLoad"></div></div>
     <div class="row" style="align-items:flex-start"><label>Drills</label><div class="chips" id="cDrills"></div></div>
-    <p class="note">In the car, all drills run by default. Composing long spoken answers is markedly more distracting at the wheel than listening, so switch to light only (listening, shadowing, single words) in heavy traffic or on unfamiliar roads. The word quiz never runs in drive mode. Installed from its own address, the app works offline, records your answers if you allow the microphone, and answers headphone and steering-wheel buttons: play or pause, next, and previous to repeat. Keep the screen on while driving for the most reliable audio. Prompts are generated on your phone from built-in word and topic banks, with no AI and no network.</p>
+    <p class="note">In the car, all drills run by default. Composing long spoken answers is markedly more distracting at the wheel than listening, so switch to light only (listening, shadowing, single words) in heavy traffic or on unfamiliar roads. The word quiz never runs in drive mode. Answer by Typing or Thinking lets you practise silently: typing shows a word count and checks Name it answers; thinking gives you the same time to compose the answer in your head. On iPhone, better voices can be downloaded under Settings, Accessibility, Spoken Content, Voices. Installed from its own address, the app works offline, records your answers if you allow the microphone, and answers headphone and steering-wheel buttons: play or pause, next, and previous to repeat. Keep the screen on while driving for the most reliable audio. Prompts are generated on your phone from built-in word and topic banks, with no AI and no network.</p>
   </section>
 </div>
 
@@ -259,7 +265,7 @@ podcast|listen, episode, audio`.split("\n").map(l=>{const[w,b]=l.split("|");retu
 
 /* ---------- storage ---------- */
 const KEY="speakdrills.v1";
-let S={days:{},words:{},lvl:{},len:5,pace:1,rate:1,mode:"phone",off:[],load:"light",rec:true};
+let S={days:{},words:{},lvl:{},len:5,pace:1,rate:1,mode:"phone",off:[],load:"light",rec:true,resp:"speak",voiceName:""};
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
 if(!S.loadV){S.load="heavy";S.loadV=2}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -283,7 +289,8 @@ const nextWord=()=>{const due=dueWords();if(due.length)return pick(due,x=>x.w);c
 const grade=(w,r)=>{const s=wstate(w);const b=r===0?1:Math.min(5,s.b+(r===2?2:1));S.words[w]={b,due:dayNum(today())+GAPS[b]};save();stats()};
 
 /* ---------- drill generators: each returns a script of steps ---------- */
-const T=s=>Math.round(s*S.pace*(1+((S.lvl[cur?.id]||3)-3)*.12));
+const typing=()=>S.resp==="type"&&!drive();
+const T=s=>Math.round(s*S.pace*(typing()?1.6:1)*(1+((S.lvl[cur?.id]||3)-3)*.12));
 const DRILLS=[
  {id:"quick",w:2,load:"heavy",name:"Quick take",est:60,gen(){const{t}=topic();const a=pick(ANGLES).replace("{t}",t);const n=T(45);return[{say:"Quick take. "+a,show:a,sub:"Point, reason, example, point."},{say:`You have ${n} seconds. Go.`},{timer:n,label:"Speak"},{rate:"talk"}]}},
  {id:"retell",w:3,load:"heavy",name:"Shrinking retell",est:140,gen(){const{t}=topic();const a=pick(ANGLES).replace("{t}",t);const[x,y,z]=[T(60),T(45),T(30)];return[{say:"Shrinking retell. "+a+` First pass, ${x} seconds. Go.`,show:a,sub:"Same message three times, less time each pass."},{timer:x,label:"Pass 1"},{say:`Again, same points, ${y} seconds. Go.`},{timer:y,label:"Pass 2"},{say:`Last pass, only the core. ${z} seconds. Go.`},{timer:z,label:"Pass 3"},{rate:"talk"}]}},
@@ -294,7 +301,7 @@ const DRILLS=[
  {id:"banned",w:2,load:"medium",name:"Banned words",est:55,gen(){const c=pick(TABOO,x=>x.w);const n=T(40);return[{say:`Banned words. Describe ${c.w} without saying ${c.b.replace(/, ([^,]*)$/," or $1")}, or the word itself. ${n} seconds. Go.`,show:`Describe “${c.w}”`,sub:"Banned: "+c.b},{timer:n,label:"Describe"},{rate:"talk"}]}},
  {id:"chain",w:1,load:"heavy",name:"Topic chain",est:75,gen(){const a=topic();const b=topic(a.d);const n=T(30);return[{say:`Topic chain. Start talking about ${a.t}. Go.`,show:"Talk about "+a.t+".",sub:"A bridge topic arrives halfway."},{timer:n,label:"Topic A"},{say:`Now bridge to ${b.t}. Connect it smoothly.`,show:`Bridge from ${a.t} to ${b.t}.`},{timer:n,label:"Bridge"},{rate:"talk"}]}},
  {id:"qa",w:3,load:"medium",name:"Quick answer",est:75,gen(){const qs=shuffle(QA).slice(0,6).map(q=>q.replace("{t}",()=>topic().t).replace("{c}",()=>pick(CATS)));const n=Math.max(4,T(6));return[{say:"Quick answer. Six questions. Answer each in one full sentence, starting before the beep fades.",show:"Six questions, one sentence each.",sub:"Start talking within three seconds; a rough start beats a late perfect one."},...qs.flatMap((q,i)=>[{say:q,show:q,sub:"Question "+(i+1)+" of 6"},{timer:n,label:"Answer"}]),{rate:"talk"}]}},
- {id:"nameit",w:3,load:"light",name:"Name it",est:60,gen(){const qs=shuffle(NAMEIT).slice(0,6);const n=Math.max(3,Math.round(3*S.pace));return[{say:"Name it. I describe a thing; say its name as fast as you can.",show:"Say the noun as fast as you can.",sub:"Six quick ones."},...qs.flatMap(([w,c],i)=>[{say:c+"?",show:c+"?",sub:(i+1)+" of 6"},{timer:n,label:"Name it"},{say:"It's "+w+".",sub:"Answer: "+w}]),{rate:"none"}]}},
+ {id:"nameit",w:3,load:"light",name:"Name it",est:60,gen(){const qs=shuffle(NAMEIT).slice(0,6);const n=Math.max(3,Math.round(3*S.pace*(typing()?2.5:1)));return[{say:"Name it. I describe a thing; name it as fast as you can.",show:"Say the noun as fast as you can.",sub:"Six quick ones."},...qs.flatMap(([w,c],i)=>[{say:c+"?",show:c+"?",sub:(i+1)+" of 6"},{timer:n,label:"Name it",chk:w},{say:"It's "+w+".",sub:"Answer: "+w}]),{rate:"none"}]}},
  {id:"adj",w:3,load:"medium",name:"Adjective sprint",est:45,gen(){const c=pick(TABOO,x=>x.w);const k=pick(["adjectives","precise adjectives","adjectives a critic would use","adjectives a child would use","positive and negative adjectives"]);const n=T(20);return[{say:`Adjective sprint. Give five ${k} for ${c.w}. ${n} seconds. Go.`,show:`Five ${k} for “${c.w}”.`,sub:"Aim for words you rarely say."},{timer:n,label:"Describe"},{rate:"talk"}]}},
  {id:"shadow",w:2,load:"light",name:"Shadow",est:70,gen(){const lines=shuffle(SHADOW).slice(0,3).map(l=>l.replace("{t}",topic().t));return[{say:"Shadow. Speak along with me, a half beat behind. Three lines, each a little faster.",show:"Speak along, half a beat behind.",sub:"Match the rhythm and stress, not just the words."},...lines.flatMap((l,i)=>[{show:l,sub:"Line "+(i+1)+" of 3",pause:300},{say:l,vr:[.85,1,1.15][i]},{say:l,vr:[.85,1,1.15][i]},{pause:600}]),{rate:"talk"}]}},
  {id:"quiz",w:1,load:"light",name:"Word quiz",est:25,phone:true,gen(){const w=nextWord();const others=shuffle(WORDS.filter(x=>x.w!==w.w&&x.p===w.p)).slice(0,3);const opts=shuffle([w,...others]).map(x=>x.w);return[{show:`Which word means “${w.d}”?`,sub:w.p,quiz:{opts,ans:w.w}},{say:`${w.w}: ${w.d}.`,sub:`${w.w} (${w.p}): ${w.d}`,pause:400},{rate:"word",w:w.w,auto:true}]}}
@@ -303,8 +310,9 @@ let cur=null;const LOADS=["light","medium","heavy"];
 
 /* ---------- speech ---------- */
 const syn=window.speechSynthesis;let voice=null,ttsCap=null;
-const pickVoice=()=>{try{const v=syn.getVoices().filter(v=>/^en/i.test(v.lang));voice=v.find(v=>/natural|enhanced|premium|google us/i.test(v.name))||v.find(v=>v.localService)||v[0]||null}catch(e){}};
-if(syn){pickVoice();syn.onvoiceschanged=pickVoice}
+let voices=[];
+const pickVoice=()=>{try{const v=syn.getVoices().filter(v=>/^en/i.test(v.lang));voices=v;voice=v.find(x=>x.name===S.voiceName)||v.find(v=>/natural|enhanced|premium|google us/i.test(v.name))||v.find(v=>v.localService)||v[0]||null}catch(e){}};
+if(syn){pickVoice();syn.onvoiceschanged=()=>{pickVoice();if(typeof render==="function")render()}}
 if(window.claude&&claude.use)claude.use("tts").then(t=>{ttsCap=t}).catch(()=>{});
 const sayOne=(s,vr=1)=>new Promise(res=>{
   if(syn&&(voice||syn.getVoices().length||!ttsCap)){
@@ -325,7 +333,9 @@ let mic=null,rec=null,chunks=[],dbp=null;
 const db=()=>dbp||(dbp=new Promise((res,rej)=>{const q=indexedDB.open("speakdrills",1);q.onupgradeneeded=()=>q.result.createObjectStore("clips",{keyPath:"id",autoIncrement:true});q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}));
 const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction("clips",mode);const out=fn(t.objectStore("clips"));t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)})};
 let micBlocked=false,lastBlob=null;
-async function micOn(){if(!canRec||!S.rec||micBlocked)return false;if(mic)return true;try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return true}catch(e){mic=null;micBlocked=true;$("recRow").classList.add("hide");return false}}
+function micStat(t){const el=document.getElementById("micStat");if(el)el.textContent=t}
+function micInit(){if(!canRec)micStat(window.MediaRecorder?"Recording is not available in this view. Open the app from your own Netlify address (home-screen icon) to record.":"This browser cannot record audio.")}
+async function micOn(){if(!canRec||!S.rec||micBlocked)return false;if(mic)return true;try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return true}catch(e){mic=null;micBlocked=true;micStat("Microphone access was refused. On iPhone: Settings, Apps, Safari, Microphone, Allow; then reopen the app.");return false}}
 function micOff(){if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}}
 function recStart(){if(!mic)return;try{chunks=[];rec=new MediaRecorder(mic);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.start()}catch(e){rec=null}}
 function recStop(meta){return new Promise(res=>{if(!rec||rec.state==="inactive"){rec=null;return res()}const r0=rec;rec=null;r0.onstop=async()=>{try{const blob=new Blob(chunks,{type:r0.mimeType||"audio/mp4"});lastBlob=blob;/* clips are played back once, then discarded; nothing is stored */}catch(e){}res()};r0.stop()})}
@@ -335,8 +345,15 @@ async function listClips(){if(!canRec)return;let all=[];try{all=(await tx("reado
     const del=document.createElement("button");del.textContent="Delete";del.onclick=async()=>{await tx("readwrite",st=>st.delete(c.id));listClips()};
     const a=document.createElement("audio");a.controls=true;a.preload="none";a.src=URL.createObjectURL(c.blob);el.append(t,del,a);box.appendChild(el)})}
 
-async function playBlob(b){const a=new Audio(URL.createObjectURL(b));a.playbackRate=1.25;a.preservesPitch=true;let done=false;a.onended=a.onerror=()=>{done=true};try{await a.play()}catch(e){return}
-  try{while(!done){await new Promise(r=>setTimeout(r,150));if(ctl.paused&&!a.paused)a.pause();else if(!ctl.paused&&a.paused&&!done)a.play().catch(()=>{});check()}}finally{a.pause();URL.revokeObjectURL(a.src)}}
+let player=null;
+function unlockPlayer(){try{if(!player){player=new Audio();player.setAttribute("playsinline","")}player.src=silentURL();player.play().then(()=>player.pause()).catch(()=>{})}catch(e){}}
+async function playBlob(b){if(!player)unlockPlayer();const a=player;a.src=URL.createObjectURL(b);a.defaultPlaybackRate=1.25;a.playbackRate=1.25;a.preservesPitch=true;let done=false;a.onended=a.onerror=()=>{done=true};
+  try{await a.play();a.playbackRate=1.25}catch(e){micStat("Playback was blocked by the browser. Tap Test microphone once, then start the set again.");return}
+  try{while(!done){await new Promise(r=>setTimeout(r,150));if(ctl.paused&&!a.paused)a.pause();else if(!ctl.paused&&a.paused&&!done)a.play().catch(()=>{});check()}}finally{a.pause();try{URL.revokeObjectURL(a.src)}catch(e){}}}
+
+async function typedResult(txt,chk){const words=(txt.toLowerCase().match(/[a-z][a-z'-]*/g)||[]);
+  if(chk){const want=chk.replace(/^(a|an|the) /,"").toLowerCase();const got=words.join(" ").replace(/^(a|an|the) /,"");const ok=got===want||got.replace(/s$/,"")===want;$("sub").textContent=(ok?"Correct: ":"Answer: ")+chk;beep(ok?990:330,150);await speak(ok?"Correct.":"Not quite.");return}
+  const uniq=new Set(words).size;const msg=words.length?`${words.length} words, ${uniq} different.`:"Nothing typed. Try a rough answer next time.";$("sub").textContent=msg;await speak(msg)}
 
 /* ---------- runner ---------- */
 const $=id=>document.getElementById(id);
@@ -348,7 +365,10 @@ const speak=async(text,vr=1)=>{const parts=text.match(/[^.?!]+[.?!]*/g)||[text];
 const fmt=s=>Math.floor(s/60)+":"+String(Math.max(0,Math.ceil(s)%60)).padStart(2,"0");
 const arc=f=>{$("arc").style.strokeDashoffset=565.5*(1-Math.max(0,Math.min(1,f)))};
 let setStart=0,setPlanned=0,setDone=0,secsDone=0;
-const timer=async(n,label)=>{$("phase").textContent=label;beep(880,120);let recording=false;if(!["Think","Choose","Name it"].includes(label)){recording=await micOn();if(recording)recStart()}try{let left=n,last=performance.now();while(left>0){await new Promise(r=>setTimeout(r,100));check();const now=performance.now();if(!ctl.paused){left-=(now-last)/1000;secsDone+=(now-last)/1000;if(Math.abs(left-n/2)<.06&&n>=20)beep(660,80)}last=now;$("secs").textContent=fmt(left);arc(left/n)}}finally{if(recording)await recStop({drill:cur?cur.name+(label&&label.startsWith("Pass")?" ("+label+")":""):"Drill",prompt:$("prompt").textContent.slice(0,90)})}beep(520,180,2);await new Promise(r=>setTimeout(r,500))};
+const timer=async(n,label,chk)=>{$("phase").textContent=label;beep(880,120);let recording=false;const tb=$("typeBox");const doType=typing()&&label!=="Think";
+  if(doType){tb.value="";tb.classList.remove("hide");tb.placeholder=label==="Name it"?"Type the word":"Type your answer"}
+  else if(S.resp==="speak"&&!["Think","Choose","Name it"].includes(label)){recording=await micOn();if(recording)recStart()}
+  if(S.resp==="think"&&label!=="Choose")$("phase").textContent="Think it through";try{let left=n,last=performance.now();while(left>0){await new Promise(r=>setTimeout(r,100));check();const now=performance.now();if(!ctl.paused){left-=(now-last)/1000;secsDone+=(now-last)/1000;if(Math.abs(left-n/2)<.06&&n>=20)beep(660,80)}last=now;$("secs").textContent=fmt(left);arc(left/n)}}finally{if(doType){await typedResult(tb.value,chk);tb.classList.add("hide")}if(recording)await recStop({drill:cur?cur.name+(label&&label.startsWith("Pass")?" ("+label+")":""):"Drill",prompt:$("prompt").textContent.slice(0,90)})}beep(520,180,2);await new Promise(r=>setTimeout(r,500))};
 const waitTap=(ms)=>new Promise(res=>{let t=setTimeout(()=>{ctl.onTap=null;res(null)},ms);ctl.onTap=v=>{clearTimeout(t);ctl.onTap=null;res(v)}});
 const show=(st)=>{if(st.show!=null)$("prompt").textContent=st.show;if(st.sub!=null)$("sub").textContent=st.sub};
 const drive=()=>S.mode==="drive";
@@ -356,14 +376,14 @@ const drive=()=>S.mode==="drive";
 async function runStep(st){
   show(st);
   if(st.say)await speak(st.say,st.vr||1);
-  if(st.timer)await timer(st.timer,st.label);
+  if(st.timer)await timer(st.timer,st.label,st.chk);
   if(st.pause){await new Promise(r=>setTimeout(r,st.pause));check()}
   if(st.quiz){const box=$("opts");box.innerHTML="";box.classList.remove("hide");
     st.quiz.opts.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>ctl.onTap&&ctl.onTap(o);box.appendChild(b)});
     $("phase").textContent="Choose";const v=await waitTap(20000);check();
     [...box.children].forEach(b=>{if(b.textContent===st.quiz.ans)b.classList.add("right");else if(b.textContent===v)b.classList.add("wrong")});
-    st.quiz.result=v===st.quiz.ans;cur.quizOk=st.quiz.result;beep(st.quiz.result?990:330,150);await new Promise(r=>setTimeout(r,900));box.classList.add("hide")}
-  if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;micOff();$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await playBlob(b)}
+    st.quiz.result=v===st.quiz.ans;cur.quizOk=st.quiz.result;beep(st.quiz.result?990:330,150);await speak(st.quiz.result?"Correct.":"Not quite. It's "+st.quiz.ans+".");box.classList.add("hide")}
+  if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await playBlob(b)}
   if(st.rate){let r=1;
     if(st.auto)r=cur.quizOk?1:0;
     else if(!drive()){$("rate").classList.remove("hide");$("phase").textContent="How did it go?";const v=await waitTap(6000);$("rate").classList.add("hide");check();if(v!=null)r=+v}
@@ -377,24 +397,27 @@ function buildSet(){const pool=DRILLS.filter(d=>!S.off.includes(d.id)&&!(d.phone
   const out=[];let tot=0,guard=0;const target=S.len*60;const sum=pool.reduce((a,d)=>a+(d.w||1),0);
   while(tot<target&&guard++<200){let x=rnd()*sum,d=pool[0];for(const c of pool){x-=(c.w||1);if(x<0){d=c;break}}if(pool.length>1&&out.length&&out[out.length-1].id===d.id)continue;out.push(d);tot+=d.est*S.pace}
   setPlanned=tot;return out}
+function drillPool(){return DRILLS.filter(d=>!S.off.includes(d.id)&&!(d.phone&&drive())&&!(drive()&&LOADS.indexOf(d.load)>LOADS.indexOf(S.load)))}
+function nextDrill(prev){const pool=drillPool();const sum=pool.reduce((a,d)=>a+(d.w||1),0);for(let g=0;g<20;g++){let x=rnd()*sum,d=pool[0];for(const c of pool){x-=(c.w||1);if(x<0){d=c;break}}if(pool.length<2||!prev||d.id!==prev.id)return d}return pool[0]}
 async function runSet(){
-  const list=buildSet();if(!list.length){$("prompt").textContent="Turn on at least one drill below.";return}
+  const endless=S.len===0;
+  const list=endless?(drillPool().length?[nextDrill()]:[]):buildSet();if(!list.length){$("prompt").textContent="Turn on at least one drill below.";return}
   Object.assign(ctl,{run:true,paused:false,skip:false,stop:false,repeat:false});ui();keepAwake(true);mediaOn();
   setStart=Date.now();secsDone=0;setDone=0;$("setBar").style.width="0%";
-  try{await speak(`Set of ${list.length} drills. Starting now.`)}catch(e){if(e!==SKIP&&e!==REPEAT)return end()}
+  try{await speak(endless?"Endless mode. Press stop when you are done.":`Set of ${list.length} drills. Starting now.`)}catch(e){if(e!==SKIP&&e!==REPEAT)return end()}
   for(let k=0;k<list.length;k++){
-    cur=list[k];lastBlob=null;let steps=cur.gen();
-    for(;;){$("dName").textContent=cur.name+" · "+(k+1)+" of "+list.length;$("sub").textContent="";
+    cur=list[k];if(endless&&k>0&&k%10===0){try{await speak(k+" drills done. Keep going.")}catch(e){if(e===STOP)return end(true);ctl.skip=false;ctl.repeat=false}}lastBlob=null;let steps=cur.gen();
+    for(;;){$("dName").textContent=cur.name+" · "+(endless?"#"+(k+1):(k+1)+" of "+list.length);$("sub").textContent="";
       try{for(const st of steps)await runStep(st);break}
-      catch(e){hush();if(e===STOP)return end(true);if(e===SKIP){ctl.skip=false;break}if(e===REPEAT){ctl.repeat=false;continue}throw e}}
-    setDone=k+1;$("setBar").style.width=(100*setDone/list.length)+"%";
+      catch(e){hush();$("typeBox").classList.add("hide");if(e===STOP)return end(true);if(e===SKIP){ctl.skip=false;break}if(e===REPEAT){ctl.repeat=false;continue}throw e}}
+    setDone=k+1;if(endless){list.push(nextDrill(cur));$("setBar").style.width=(10*(setDone%10||10))+"%"}else $("setBar").style.width=(100*setDone/list.length)+"%";
   }
-  try{ctl.skip=false;await speak("Set complete. Nice work.")}catch(e){}
+  try{ctl.skip=false;await speak(`Set complete: ${setDone} drills. Nice work.`)}catch(e){}
   end(true);
 }
-function end(done){hush();micOff();const mins=Math.round((Date.now()-setStart)/60000);if(done&&setStart){const d=today();S.days[d]=(S.days[d]||0)+Math.max(1,mins);save()}
+function end(done){hush();micOff();$("typeBox").classList.add("hide");const mins=Math.round((Date.now()-setStart)/60000);if(done&&setStart){const d=today();S.days[d]=(S.days[d]||0)+Math.max(1,mins);save()}
   Object.assign(ctl,{run:false,paused:false});cur=null;lastBlob=null;keepAwake(false);ui();stats();
-  $("dName").textContent="Done";$("phase").textContent="Start another set any time";$("secs").textContent=S.len+":00";arc(0);
+  $("dName").textContent="Done";$("phase").textContent=setDone+" drills this session";$("secs").textContent=S.len?S.len+":00":"∞";arc(0);
   $("prompt").textContent="Set finished. Your streak and words are saved on this phone.";$("sub").textContent="";$("opts").classList.add("hide");$("rate").classList.add("hide")}
 
 /* ---------- controls ---------- */
@@ -403,7 +426,11 @@ const next=()=>{if(!ctl.run)return;ctl.paused=false;ctl.skip=true;hush();if(ctl.
 const repeat=()=>{if(!ctl.run)return;ctl.paused=false;ctl.repeat=true;hush();if(ctl.onTap)ctl.onTap(null);ui()};
 const stop=()=>{if(!ctl.run)return;ctl.paused=false;ctl.stop=true;hush();if(ctl.onTap)ctl.onTap(null)};
 function ui(){$("start").classList.toggle("hide",ctl.run);$("ctrls").classList.toggle("hide",!ctl.run);$("bPause").textContent=ctl.paused?"Resume":"Pause"}
-$("start").onclick=()=>{beep(1,1);try{syn&&syn.speak(new SpeechSynthesisUtterance(""))}catch(e){}runSet()};
+$("start").onclick=()=>{beep(1,1);try{syn&&syn.speak(new SpeechSynthesisUtterance(""))}catch(e){}unlockPlayer();
+  const p=(S.resp==="speak"&&!micBlocked)?micOn().then(ok=>{if(ok)micStat("Microphone ready. Each spoken answer is played back, then deleted.")}):Promise.resolve();p.then(runSet)};
+$("micTest").onclick=async()=>{unlockPlayer();const ok=await micOn();if(!ok){if(!canRec)micInit();return}micStat("Recording for 3 seconds: say something...");recStart();await new Promise(r=>setTimeout(r,3000));await recStop({});micOff();
+  if(!lastBlob){micStat("Nothing was captured. Check that no other app is using the microphone.");return}micStat("Playing it back...");const b=lastBlob;lastBlob=null;
+  const a=player;a.src=URL.createObjectURL(b);a.playbackRate=1;try{await a.play();a.onended=()=>micStat("Microphone works. Your answers will be played back after each speaking drill.")}catch(e){micStat("Recorded, but playback was blocked: "+e.name)}};
 $("bPause").onclick=pause;$("bNext").onclick=next;$("bRepeat").onclick=repeat;$("bStop").onclick=stop;
 $("rate").onclick=e=>{const r=e.target.closest("button");if(r&&ctl.onTap)ctl.onTap(r.dataset.r)};
 document.addEventListener("keydown",e=>{if(!ctl.run)return;if(e.key===" "){e.preventDefault();pause()}else if(e.key==="ArrowRight")next();else if(e.key==="r")repeat();else if(e.key==="Escape")stop()});
@@ -411,7 +438,8 @@ document.addEventListener("keydown",e=>{if(!ctl.run)return;if(e.key===" "){e.pre
 /* screen wake lock and media keys (work best once the app has its own address) */
 let lock=null;
 async function keepAwake(on){try{if(on&&navigator.wakeLock)lock=await navigator.wakeLock.request("screen");else if(lock){lock.release();lock=null}}catch(e){}}
-let silent=null;
+let silent=null,_sURL=null;
+function silentURL(){if(_sURL)return _sURL;const sr=8000,n=sr/4,b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);return _sURL=URL.createObjectURL(new Blob([b],{type:"audio/wav"}))}
 function mediaOn(){try{if(!silent){const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);silent=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));silent.loop=true;silent.volume=.01}
   silent.play().catch(()=>{});
   if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:"Speak Drills",artist:"Practice set"});
@@ -423,19 +451,24 @@ function chips(el,items,get,set,multi){el.innerHTML="";items.forEach(([v,l])=>{c
 function setMode(m){S.mode=m;save();document.body.classList.toggle("drive",m==="drive");$("mPhone").setAttribute("aria-pressed",String(m==="phone"));$("mDrive").setAttribute("aria-pressed",String(m==="drive"))}
 $("mPhone").onclick=()=>setMode("phone");$("mDrive").onclick=()=>setMode("drive");
 function render(){
-  chips($("cLen"),[[3,"3 min"],[5,"5 min"],[10,"10 min"]],()=>S.len,v=>{S.len=v;if(!ctl.run)$("secs").textContent=v+":00"});
+  chips($("cLen"),[[3,"3 min"],[5,"5 min"],[10,"10 min"],[0,"Endless"]],()=>S.len,v=>{S.len=v;if(!ctl.run)$("secs").textContent=v?v+":00":"∞"});
   chips($("cPace"),[[.75,"Shorter"],[1,"Normal"],[1.35,"Longer"]],()=>S.pace,v=>S.pace=v);
   chips($("cRate"),[[.85,"Slower"],[1,"Normal"],[1.2,"Faster"]],()=>S.rate,v=>S.rate=v);
+  chips($("cResp"),[["speak","Speaking"],["type","Typing"],["think","Thinking"]],()=>S.resp,v=>S.resp=v);
+  $("recRow").classList.toggle("hide",S.resp!=="speak");
   chips($("cRec"),[[true,"On"],[false,"Off"]],()=>S.rec,v=>S.rec=v);
+  const vs=voices.slice().sort((a,b)=>(b.localService-a.localService)||(/enhanced|premium/i.test(b.name)-/enhanced|premium/i.test(a.name))).slice(0,8);
+  if(vs.length)chips($("cVoice"),vs.map(v=>[v.name,v.name.replace(/\s*\(.*\)/,"")]),()=>voice&&voice.name,v=>{S.voiceName=v;voice=voices.find(x=>x.name===v)||voice;try{syn.cancel();sayOne("This is how your prompts will sound.")}catch(e){}});
+  else $("cVoice").textContent="Uses your phone's default voice.";
   chips($("cLoad"),[["light","Light only"],["medium","Light + medium"],["heavy","All drills"]],()=>S.load,v=>S.load=v);
   chips($("cDrills"),DRILLS.map(d=>[d.id,d.name]),null,v=>{S.off=S.off.includes(v)?S.off.filter(x=>x!==v):S.off.concat(v)},true);
 }
 function stats(){const days=Object.keys(S.days).filter(d=>S.days[d]>0).map(dayNum);const t=dayNum(today());let s=0;for(let d=days.includes(t)?t:t-1;days.includes(d);d--)s++;
   $("stStreak").textContent=s;$("stToday").textContent=S.days[today()]||0;
   $("stKnown").textContent=Object.values(S.words).filter(x=>x.b>=3).length;$("stDue").textContent=dueWords().length}
-if(canRec){$("recRow").classList.remove("hide")}
+micInit();
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
-setMode(S.mode);render();stats();$("secs").textContent=S.len+":00";
+setMode(S.mode);render();stats();$("secs").textContent=S.len?S.len+":00":"∞";
 }
 </script>
 </body>
