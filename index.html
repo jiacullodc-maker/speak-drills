@@ -61,6 +61,16 @@ h2{font-size:18px;margin:0 0 10px;font-weight:800}
 .row label{font-weight:600;min-width:9em}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 .hide{display:none!important}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
+.tile b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:13px;color:var(--mute)}.tile i{font-style:normal;font-size:13px;font-weight:600}
+.tile i.up{color:var(--ok)}.tile i.down{color:var(--acc2)}
+.pchart{position:relative;height:180px}.pchart svg{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-120%)}
+.ptab{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.ptab th,.ptab td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.ptab th:first-child,.ptab td:first-child{text-align:left}.ptab th{font-size:13px;color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+@media(min-width:601px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #typeBox{width:100%;font:17px/1.4 inherit;font-family:inherit;padding:12px;border-radius:14px;border:2px solid var(--acc);background:var(--bg);color:var(--ink);resize:none}
 .tbtn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
 .clip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.clip audio{width:100%;grid-column:1/-1;height:40px}.clip small{color:var(--mute)}.clip button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px}
@@ -121,6 +131,18 @@ body.drive .prompt{font-size:clamp(24px,6.5vw,34px)}
       <div><b id="stKnown">0</b><span>words learned</span></div>
       <div><b id="stDue">0</b><span>words due</span></div>
     </div>
+  </section>
+
+  <section class="panel" id="perf">
+    <h2>Performance</h2>
+    <p class="note" style="margin:0 0 12px" id="pfNote">Measured automatically while you practise; stored only on this phone. Start delay and pauses need Answer by Speaking with the microphone on.</p>
+    <div class="tiles" id="pfTiles"></div>
+    <div class="chips" id="pfMetric" style="margin:16px 0 8px"></div>
+    <div class="pchart"><svg id="pfChart" role="img" aria-label="Daily trend"></svg><div class="tip hide" id="pfTip"></div></div>
+    <p class="note" id="pfChartNote"></p>
+    <div class="scroll"><table class="ptab"><thead><tr><th>Drill</th><th>Done</th><th>Start delay</th><th>Speaking</th><th>Pauses/min</th><th>Accuracy</th></tr></thead><tbody id="pfRows"></tbody></table></div>
+    <div class="row" style="margin-top:14px"><button class="tbtn" id="pfCopy">Copy data</button><button class="tbtn" id="pfSave">Save backup file</button><label class="tbtn" style="display:inline-flex;align-items:center;cursor:pointer">Restore backup<input type="file" id="pfLoad" accept=".json,application/json" hidden></label></div>
+    <p class="note" id="pfMsg"></p>
   </section>
 
   <section class="panel hide" id="recPanel">
@@ -352,8 +374,25 @@ async function playBlob(b){if(!player)unlockPlayer();const a=player;a.src=URL.cr
   try{while(!done){await new Promise(r=>setTimeout(r,150));if(ctl.paused&&!a.paused)a.pause();else if(!ctl.paused&&a.paused&&!done)a.play().catch(()=>{});check()}}finally{a.pause();try{URL.revokeObjectURL(a.src)}catch(e){}}}
 
 async function typedResult(txt,chk){const words=(txt.toLowerCase().match(/[a-z][a-z'-]*/g)||[]);
-  if(chk){const want=chk.replace(/^(a|an|the) /,"").toLowerCase();const got=words.join(" ").replace(/^(a|an|the) /,"");const ok=got===want||got.replace(/s$/,"")===want;$("sub").textContent=(ok?"Correct: ":"Answer: ")+chk;beep(ok?990:330,150);await speak(ok?"Correct.":"Not quite.");return}
+  if(chk){const want=chk.replace(/^(a|an|the) /,"").toLowerCase();const got=words.join(" ").replace(/^(a|an|the) /,"");const ok=got===want||got.replace(/s$/,"")===want;if(M){M.tot++;if(ok)M.ok++}$("sub").textContent=(ok?"Correct: ":"Answer: ")+chk;beep(ok?990:330,150);await speak(ok?"Correct.":"Not quite.");return}
   const uniq=new Set(words).size;const msg=words.length?`${words.length} words, ${uniq} different.`:"Nothing typed. Try a rough answer next time.";$("sub").textContent=msg;await speak(msg)}
+
+/* ---------- performance capture (local only) ---------- */
+const LKEY="speakdrills.log";let LOG=[];try{LOG=JSON.parse(localStorage.getItem(LKEY)||"[]")}catch(e){LOG=[]}
+const saveLog=()=>{try{if(LOG.length>5000)LOG=LOG.slice(-5000);localStorage.setItem(LKEY,JSON.stringify(LOG))}catch(e){}};
+let M=null,ana=null,anaBuf=null,anaSrc=null;
+function newM(d){M={t:Date.now(),d:d.id,m:S.mode[0],r:S.resp[0],lat:[],nr:0,talk:0,win:0,pz:0,ok:0,tot:0,w:0,ts:0,rt:null}}
+function finishM(skipped){if(!M)return;const has=M.win||M.tot||M.w;if(has){const o={t:M.t,d:M.d,m:M.m,r:M.r};
+  if(M.lat.length)o.lat=+(M.lat.reduce((a,b)=>a+b,0)/M.lat.length).toFixed(2);if(M.nr)o.nr=M.nr;if(M.win){o.talk=+M.talk.toFixed(1);o.win=+M.win.toFixed(1);o.pz=M.pz}
+  if(M.tot){o.ok=M.ok;o.tot=M.tot}if(M.w){o.w=M.w;o.ts=+M.ts.toFixed(1)}if(M.rt!=null)o.rt=M.rt;if(skipped)o.sk=1;LOG.push(o);saveLog()}M=null}
+function level(){if(!mic)return null;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();
+  if(!ana||anaSrc!==mic){ana=ac.createAnalyser();ana.fftSize=1024;anaBuf=new Float32Array(ana.fftSize);ac.createMediaStreamSource(mic).connect(ana);anaSrc=mic}
+  ana.getFloatTimeDomainData(anaBuf);let q=0;for(let i=0;i<anaBuf.length;i++)q+=anaBuf[i]*anaBuf[i];return Math.sqrt(q/anaBuf.length)}catch(e){return null}}
+/* voice-activity tracker for one answer window: start delay, speaking time, pauses over 1.5 s */
+function vad(){let floor=1,el=0,first=null,sil=0,talk=0,pz=0,inP=false;return{tick(dt){const v=level();if(v==null)return;el+=dt;floor=Math.min(floor*1.002+1e-5,Math.max(v,1e-4));const th=Math.max(.012,floor*3.5);
+    if(v>th){if(first==null)first=el;talk+=dt;sil=0;inP=false}else if(first!=null){sil+=dt;if(sil>1.5&&!inP){pz++;inP=true}}},
+  done(win){return{first,talk,pz,win:el||win,ok:el>0}}}}
+const median=a=>{if(!a.length)return null;const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
 
 /* ---------- runner ---------- */
 const $=id=>document.getElementById(id);
@@ -368,7 +407,10 @@ let setStart=0,setPlanned=0,setDone=0,secsDone=0;
 const timer=async(n,label,chk)=>{$("phase").textContent=label;beep(880,120);let recording=false;const tb=$("typeBox");const doType=typing()&&label!=="Think";
   if(doType){tb.value="";tb.classList.remove("hide");tb.placeholder=label==="Name it"?"Type the word":"Type your answer"}
   else if(S.resp==="speak"&&!["Think","Choose","Name it"].includes(label)){recording=await micOn();if(recording)recStart()}
-  if(S.resp==="think"&&label!=="Choose")$("phase").textContent="Think it through";try{let left=n,last=performance.now();while(left>0){await new Promise(r=>setTimeout(r,100));check();const now=performance.now();if(!ctl.paused){left-=(now-last)/1000;secsDone+=(now-last)/1000;if(Math.abs(left-n/2)<.06&&n>=20)beep(660,80)}last=now;$("secs").textContent=fmt(left);arc(left/n)}}finally{if(doType){await typedResult(tb.value,chk);tb.classList.add("hide")}if(recording)await recStop({drill:cur?cur.name+(label&&label.startsWith("Pass")?" ("+label+")":""):"Drill",prompt:$("prompt").textContent.slice(0,90)})}beep(520,180,2);await new Promise(r=>setTimeout(r,500))};
+  if(S.resp==="think"&&label!=="Choose")$("phase").textContent="Think it through";const V=(mic&&label!=="Think")?vad():null;let firstKey=null;const t0=performance.now();if(doType)tb.oninput=()=>{if(firstKey==null)firstKey=(performance.now()-t0)/1000};
+  try{let left=n,last=performance.now();while(left>0){await new Promise(r=>setTimeout(r,100));check();const now=performance.now();if(!ctl.paused){if(V)V.tick((now-last)/1000);left-=(now-last)/1000;secsDone+=(now-last)/1000;if(Math.abs(left-n/2)<.06&&n>=20)beep(660,80)}last=now;$("secs").textContent=fmt(left);arc(left/n)}}finally{if(M&&V){const x=V.done(n);if(x.ok){if(x.first!=null)M.lat.push(x.first);else M.nr++;if(!chk){M.talk+=x.talk;M.win+=x.win;M.pz+=x.pz}}}
+    if(M&&doType){const wc=(tb.value.match(/[A-Za-z][A-Za-z'-]*/g)||[]).length;if(firstKey!=null)M.lat.push(firstKey);else M.nr++;if(!chk){M.w+=wc;M.ts+=n}}
+    if(doType){await typedResult(tb.value,chk);tb.classList.add("hide")}if(recording)await recStop({drill:cur?cur.name+(label&&label.startsWith("Pass")?" ("+label+")":""):"Drill",prompt:$("prompt").textContent.slice(0,90)})}beep(520,180,2);await new Promise(r=>setTimeout(r,500))};
 const waitTap=(ms)=>new Promise(res=>{let t=setTimeout(()=>{ctl.onTap=null;res(null)},ms);ctl.onTap=v=>{clearTimeout(t);ctl.onTap=null;res(v)}});
 const show=(st)=>{if(st.show!=null)$("prompt").textContent=st.show;if(st.sub!=null)$("sub").textContent=st.sub};
 const drive=()=>S.mode==="drive";
@@ -380,13 +422,13 @@ async function runStep(st){
   if(st.pause){await new Promise(r=>setTimeout(r,st.pause));check()}
   if(st.quiz){const box=$("opts");box.innerHTML="";box.classList.remove("hide");
     st.quiz.opts.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>ctl.onTap&&ctl.onTap(o);box.appendChild(b)});
-    $("phase").textContent="Choose";const v=await waitTap(20000);check();
+    $("phase").textContent="Choose";const qt=performance.now();const v=await waitTap(20000);check();if(M){M.tot++;if(v===st.quiz.ans)M.ok++;if(v!=null)M.lat.push((performance.now()-qt)/1000);else M.nr++}
     [...box.children].forEach(b=>{if(b.textContent===st.quiz.ans)b.classList.add("right");else if(b.textContent===v)b.classList.add("wrong")});
     st.quiz.result=v===st.quiz.ans;cur.quizOk=st.quiz.result;beep(st.quiz.result?990:330,150);await speak(st.quiz.result?"Correct.":"Not quite. It's "+st.quiz.ans+".");box.classList.add("hide")}
   if(st.rate==="talk"&&lastBlob){const b=lastBlob;lastBlob=null;$("phase").textContent="Listen back";await speak("Listen back. Notice where you paused to find a word.");await playBlob(b)}
   if(st.rate){let r=1;
     if(st.auto)r=cur.quizOk?1:0;
-    else if(!drive()){$("rate").classList.remove("hide");$("phase").textContent="How did it go?";const v=await waitTap(6000);$("rate").classList.add("hide");check();if(v!=null)r=+v}
+    else if(!drive()){$("rate").classList.remove("hide");$("phase").textContent="How did it go?";const v=await waitTap(6000);$("rate").classList.add("hide");check();if(v!=null)r=+v;if(M&&v!=null)M.rt=r}
     if(st.rate==="word")grade(st.w,r);
     else{const id=cur.id;const h=(S.lvl["h_"+id]||[]).concat(r).slice(-3);S.lvl["h_"+id]=h;let l=S.lvl[id]||3;
       if(h.length===3&&h.every(x=>x===2)){l=Math.max(1,l-1);S.lvl["h_"+id]=[]} /* easy three times: less time, more pressure */
@@ -406,16 +448,16 @@ async function runSet(){
   setStart=Date.now();secsDone=0;setDone=0;$("setBar").style.width="0%";
   try{await speak(endless?"Endless mode. Press stop when you are done.":`Set of ${list.length} drills. Starting now.`)}catch(e){if(e!==SKIP&&e!==REPEAT)return end()}
   for(let k=0;k<list.length;k++){
-    cur=list[k];if(endless&&k>0&&k%10===0){try{await speak(k+" drills done. Keep going.")}catch(e){if(e===STOP)return end(true);ctl.skip=false;ctl.repeat=false}}lastBlob=null;let steps=cur.gen();
+    cur=list[k];if(endless&&k>0&&k%10===0){try{await speak(k+" drills done. Keep going.")}catch(e){if(e===STOP)return end(true);ctl.skip=false;ctl.repeat=false}}lastBlob=null;let steps=cur.gen();newM(cur);
     for(;;){$("dName").textContent=cur.name+" · "+(endless?"#"+(k+1):(k+1)+" of "+list.length);$("sub").textContent="";
-      try{for(const st of steps)await runStep(st);break}
-      catch(e){hush();$("typeBox").classList.add("hide");if(e===STOP)return end(true);if(e===SKIP){ctl.skip=false;break}if(e===REPEAT){ctl.repeat=false;continue}throw e}}
+      try{for(const st of steps)await runStep(st);finishM(false);break}
+      catch(e){hush();$("typeBox").classList.add("hide");if(e===STOP){finishM(true);return end(true)}if(e===SKIP){ctl.skip=false;finishM(true);break}if(e===REPEAT){ctl.repeat=false;newM(cur);continue}throw e}}
     setDone=k+1;if(endless){list.push(nextDrill(cur));$("setBar").style.width=(10*(setDone%10||10))+"%"}else $("setBar").style.width=(100*setDone/list.length)+"%";
   }
-  try{ctl.skip=false;await speak(`Set complete: ${setDone} drills. Nice work.`)}catch(e){}
+  try{ctl.skip=false;const d0=Date.now()-6*36e5,ls=LOG.filter(x=>x.t>=setStart&&x.lat!=null&&x.d!=="quiz").map(x=>x.lat);const md=median(ls);await speak(`Set complete: ${setDone} drills.`+(md!=null?` Your typical start delay was ${md.toFixed(1)} seconds.`:"")+" Nice work.")}catch(e){}
   end(true);
 }
-function end(done){hush();micOff();$("typeBox").classList.add("hide");const mins=Math.round((Date.now()-setStart)/60000);if(done&&setStart){const d=today();S.days[d]=(S.days[d]||0)+Math.max(1,mins);save()}
+function end(done){hush();micOff();ana=null;anaSrc=null;$("typeBox").classList.add("hide");const mins=Math.round((Date.now()-setStart)/60000);if(done&&setStart){const d=today();S.days[d]=(S.days[d]||0)+Math.max(1,mins);save()}
   Object.assign(ctl,{run:false,paused:false});cur=null;lastBlob=null;keepAwake(false);ui();stats();
   $("dName").textContent="Done";$("phase").textContent=setDone+" drills this session";$("secs").textContent=S.len?S.len+":00":"∞";arc(0);
   $("prompt").textContent="Set finished. Your streak and words are saved on this phone.";$("sub").textContent="";$("opts").classList.add("hide");$("rate").classList.add("hide")}
@@ -463,7 +505,51 @@ function render(){
   chips($("cLoad"),[["light","Light only"],["medium","Light + medium"],["heavy","All drills"]],()=>S.load,v=>S.load=v);
   chips($("cDrills"),DRILLS.map(d=>[d.id,d.name]),null,v=>{S.off=S.off.includes(v)?S.off.filter(x=>x!==v):S.off.concat(v)},true);
 }
-function stats(){const days=Object.keys(S.days).filter(d=>S.days[d]>0).map(dayNum);const t=dayNum(today());let s=0;for(let d=days.includes(t)?t:t-1;days.includes(d);d--)s++;
+const DNAME=Object.fromEntries(DRILLS.map(d=>[d.id,d.name]));
+const METRICS={lat:{l:"Start delay",u:"s",better:-1,f:x=>x.d==="quiz"?null:x.lat,agg:"median",note:"Seconds from the go beep to your first word (or keystroke). Lower is better."},
+  talk:{l:"Speaking time",u:"%",better:1,f:x=>x.win?100*x.talk/x.win:null,agg:"mean",note:"Share of each answer window you spent talking. Higher is better."},
+  pz:{l:"Pauses per minute",u:"",better:-1,f:x=>x.win>5?x.pz/(x.win/60):null,agg:"mean",note:"Silences over 1.5 seconds once you have started. Lower is better."},
+  acc:{l:"Accuracy",u:"%",better:1,f:x=>x.tot?100*x.ok/x.tot:null,agg:"mean",note:"Word quiz and typed Name it answers. Higher is better."},
+  wpm:{l:"Typing words/min",u:"",better:1,f:x=>x.ts?x.w/(x.ts/60):null,agg:"mean",note:"Words typed per minute in Typing mode. Higher is better."}};
+let pfMet="lat";
+const agg=(arr,k)=>{const v=arr.filter(x=>x!=null&&isFinite(x));if(!v.length)return null;return k==="median"?median(v):v.reduce((a,b)=>a+b,0)/v.length};
+const dkey=t=>{const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmtV=(v,u)=>v==null?"–":(u==="%"?Math.round(v)+"%":(Math.abs(v)<10?v.toFixed(1):Math.round(v))+(u==="s"?" s":""));
+function perf(){
+  const now=Date.now(),wk=7*864e5,cur7=LOG.filter(x=>x.t>now-wk),prev7=LOG.filter(x=>x.t<=now-wk&&x.t>now-2*wk);
+  $("pfTiles").innerHTML="";
+  for(const k of ["lat","talk","pz","acc"]){const m=METRICS[k];const a=agg(cur7.map(m.f),m.agg),b=agg(prev7.map(m.f),m.agg);
+    const el=document.createElement("div");el.className="tile";const B=document.createElement("b");B.textContent=fmtV(a,m.u);const sp=document.createElement("span");sp.textContent=m.l+", last 7 days";el.append(B,sp);
+    if(a!=null&&b!=null&&b!==0){const ch=(a-b)/Math.abs(b)*100;const good=ch*m.better>0;const i=document.createElement("i");i.className=Math.abs(ch)<2?"":good?"up":"down";i.textContent=(Math.abs(ch)<2?"≈ same as":(ch>0?"▲ ":"▼ ")+Math.abs(Math.round(ch))+"% vs")+" prior week";el.append(document.createElement("br"),i)}
+    $("pfTiles").appendChild(el)}
+  const has=Object.keys(METRICS).filter(k=>LOG.some(x=>METRICS[k].f(x)!=null));if(!has.includes(pfMet)&&has.length)pfMet=has[0];
+  const box=$("pfMetric");box.innerHTML="";(has.length?has:["lat"]).forEach(k=>{const b=document.createElement("button");b.textContent=METRICS[k].l;b.setAttribute("aria-pressed",String(k===pfMet));b.onclick=()=>{pfMet=k;perf()};box.appendChild(b)});
+  drawChart();
+  const rows=DRILLS.map(d=>{const xs=LOG.filter(x=>x.d===d.id&&!x.sk);if(!xs.length)return null;return[d.name,xs.length,agg(xs.map(METRICS.lat.f),"median"),agg(xs.map(METRICS.talk.f),"mean"),agg(xs.map(METRICS.pz.f),"mean"),agg(xs.map(METRICS.acc.f),"mean")]}).filter(Boolean).sort((a,b)=>b[1]-a[1]);
+  $("pfRows").innerHTML="";if(!rows.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=6;td.textContent="No drills recorded yet. Finish a set and your numbers appear here.";td.style.textAlign="left";tr.appendChild(td);$("pfRows").appendChild(tr)}
+  rows.forEach(r=>{const tr=document.createElement("tr");[r[0],r[1],fmtV(r[2],"s"),fmtV(r[3],"%"),fmtV(r[4],""),fmtV(r[5],"%")].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});$("pfRows").appendChild(tr)})}
+function drawChart(){const svg=$("pfChart"),m=METRICS[pfMet];const W=svg.clientWidth||340,H=svg.clientHeight||180;const days=[];const t=new Date();for(let i=29;i>=0;i--){const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i);days.push(dkey(d.getTime()))}
+  const by={};LOG.forEach(x=>{const v=m.f(x);if(v==null||!isFinite(v))return;(by[dkey(x.t)]=by[dkey(x.t)]||[]).push(v)});
+  const pts=days.map((d,i)=>({d,i,v:by[d]?agg(by[d],m.agg):null,n:by[d]?by[d].length:0})).filter(p=>p.v!=null);
+  $("pfChartNote").textContent=m.note+" Daily "+(m.agg==="median"?"median":"average")+", last 30 days.";
+  const css=getComputedStyle(document.body),ink=css.getPropertyValue("--mute"),line=css.getPropertyValue("--line"),acc="#ff5a36";
+  if(!pts.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="${ink}" font-size="14">No data yet for ${m.l.toLowerCase()}</text>`;return}
+  const L=34,R=10,T=12,B=24;let lo=Math.min(...pts.map(p=>p.v)),hi=Math.max(...pts.map(p=>p.v));if(m.u==="%"){lo=Math.min(lo,0);hi=Math.max(hi,100)}else{lo=0;hi=hi*1.15||1}
+  const x=i=>L+(W-L-R)*i/29,y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo||1));
+  const ticks=[lo,(lo+hi)/2,hi];let g=ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${line}" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" fill="${ink}" font-size="11">${fmtV(v,m.u==="s"?"":m.u)}</text>`).join("");
+  g+=`<text x="${L}" y="${H-6}" fill="${ink}" font-size="11">${days[0].slice(5)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" fill="${ink}" font-size="11">today</text>`;
+  const path=pts.map((p,k)=>(k?"L":"M")+x(p.i).toFixed(1)+" "+y(p.v).toFixed(1)).join("");
+  g+=`<path d="${path}" fill="none" stroke="${acc}" stroke-width="2" stroke-linejoin="round"/>`+pts.map(p=>`<circle cx="${x(p.i)}" cy="${y(p.v)}" r="4" fill="${acc}" stroke="var(--card)" stroke-width="2"/>`).join("");
+  svg.innerHTML=g;const tip=$("pfTip");
+  const hover=e=>{const r=svg.getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;let best=null;pts.forEach(p=>{if(!best||Math.abs(x(p.i)-cx)<Math.abs(x(best.i)-cx))best=p});if(!best)return;tip.classList.remove("hide");tip.style.left=x(best.i)+"px";tip.style.top=y(best.v)+"px";const dd=best.d.split("-");tip.textContent=new Date(+dd[0],dd[1]-1,+dd[2]).toLocaleDateString([], {month:"short",day:"numeric"})+": "+fmtV(best.v,m.u)+" ("+best.n+" drills)"};
+  svg.onpointermove=hover;svg.onpointerdown=hover;svg.onpointerleave=()=>tip.classList.add("hide")}
+const pfDrawRO=new ResizeObserver(()=>{try{drawChart()}catch(e){}});pfDrawRO.observe($("pfChart"));
+/* backup */
+const backup=()=>JSON.stringify({app:"speakdrills",v:1,exported:new Date().toISOString(),settings:S,log:LOG});
+$("pfCopy").onclick=async()=>{try{await navigator.clipboard.writeText(backup());$("pfMsg").textContent="Copied "+LOG.length+" drill records. Paste them into Notes or a file to keep a copy."}catch(e){$("pfMsg").textContent="Copy was blocked here; use Save backup file instead."}};
+$("pfSave").onclick=()=>{try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([backup()],{type:"application/json"}));a.download="speak-drills-backup-"+today()+".json";document.body.appendChild(a);a.click();a.remove();$("pfMsg").textContent="Backup saved ("+LOG.length+" drill records). On iPhone it goes to Files, Downloads."}catch(e){$("pfMsg").textContent="Saving files is blocked here; use Copy data instead."}};
+$("pfLoad").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=="speakdrills"||!Array.isArray(j.log))throw 0;const seen=new Set(LOG.map(x=>x.t+x.d));j.log.forEach(x=>{if(x&&typeof x.t==="number"&&typeof x.d==="string"&&!seen.has(x.t+x.d))LOG.push(x)});LOG.sort((a,b)=>a.t-b.t);saveLog();if(j.settings&&j.settings.words)S.words=Object.assign({},j.settings.words,S.words);if(j.settings&&j.settings.days)for(const[k,v]of Object.entries(j.settings.days))S.days[k]=Math.max(S.days[k]||0,+v||0);save();stats();$("pfMsg").textContent="Restored. "+LOG.length+" drill records on this phone."}catch(err){$("pfMsg").textContent="That file is not a Speak Drills backup."}e.target.value=""};
+function stats(){try{perf()}catch(e){}const days=Object.keys(S.days).filter(d=>S.days[d]>0).map(dayNum);const t=dayNum(today());let s=0;for(let d=days.includes(t)?t:t-1;days.includes(d);d--)s++;
   $("stStreak").textContent=s;$("stToday").textContent=S.days[today()]||0;
   $("stKnown").textContent=Object.values(S.words).filter(x=>x.b>=3).length;$("stDue").textContent=dueWords().length}
 micInit();
